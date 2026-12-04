@@ -163,12 +163,14 @@ uniform float uSmooth;
 uniform vec3 uPill;
 uniform vec4 uHoverColor;
 uniform float uShadow;
+uniform float uCornerRadius;
 
 out vec4 outColor;
 
 float sdPill(vec2 p, vec4 box) {
   vec2 extent = max(box.zw, vec2(0.0));
-  float r = min(extent.x, extent.y);
+  float maxR = min(extent.x, extent.y);
+  float r = uCornerRadius > 0.0 ? min(uCornerRadius, maxR) : maxR;
   vec2 q = abs(p - box.xy) - extent + r;
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
@@ -255,9 +257,10 @@ const bezier = (a: number, b: number, c: number, d: number, t: number) => {
   return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
 };
 
-const pillPath = (x: number, y: number, w: number, h: number) => {
+const pillPath = (x: number, y: number, w: number, h: number, maxRadius = -1) => {
   if (w <= 0.5 || h <= 0.5) return '';
-  const r = Math.min(w, h) / 2;
+  const cap = Math.min(w, h) / 2;
+  const r = maxRadius > 0 ? Math.min(maxRadius, cap) : cap;
   return `M${x + r},${y}H${x + w - r}A${r},${r} 0 0 1 ${x + w},${y + r}V${y + h - r}A${r},${r} 0 0 1 ${x + w - r},${y + h}H${x + r}A${r},${r} 0 0 1 ${x},${y + h - r}V${y + r}A${r},${r} 0 0 1 ${x + r},${y}Z`;
 };
 
@@ -280,7 +283,8 @@ const UNIFORMS = [
   'uSmooth',
   'uPill',
   'uHoverColor',
-  'uShadow'
+  'uShadow',
+  'uCornerRadius'
 ];
 
 const build = (gl: WebGL2RenderingContext): Pipeline | null => {
@@ -370,6 +374,7 @@ const GooeyNav = ({
     canvas.style.display = pipeline ? 'block' : 'none';
 
     const view = { width: 0, height: 0 };
+    let cornerRadius = -1;
     let rects: Rect[] = [];
     let target = -1;
     const pills = new Map<number, PillState>();
@@ -384,6 +389,7 @@ const GooeyNav = ({
     let disposed = false;
 
     const measure = () => {
+      cornerRadius = window.innerWidth < 640 ? 8 : -1;
       const box = stage.getBoundingClientRect();
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
       view.width = box.width;
@@ -416,7 +422,8 @@ const GooeyNav = ({
           d = value + (d - value) * h - smooth * h * (1 - h);
         };
         for (const box of boxes) {
-          const r = Math.min(box.hw, box.hh);
+          const maxR = Math.min(box.hw, box.hh);
+          const r = cornerRadius > 0 ? Math.min(cornerRadius, maxR) : maxR;
           const qx = Math.abs(x - box.cx) - box.hw + r;
           const qy = Math.abs(y - box.cy) - box.hh + r;
           merge(Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r);
@@ -562,7 +569,7 @@ const GooeyNav = ({
       const settledPill = boxes.length === 1 && !blobs.length;
       if (settledPill) {
         const box = boxes[0];
-        overlay.style.clipPath = `path('${pillPath(box.cx - box.hw, box.cy - box.hh, box.hw * 2, box.hh * 2)}')`;
+        overlay.style.clipPath = `path('${pillPath(box.cx - box.hw, box.cy - box.hh, box.hw * 2, box.hh * 2, cornerRadius)}')`;
       } else {
         overlay.style.clipPath = `path('${trace(boxes, blobs, smooth) || 'M0,0Z'}')`;
       }
@@ -625,6 +632,7 @@ const GooeyNav = ({
       gl.uniform3f(uniforms.uPill, s.pillRgb[0], s.pillRgb[1], s.pillRgb[2]);
       gl.uniform4f(uniforms.uHoverColor, s.hoverRgb[0], s.hoverRgb[1], s.hoverRgb[2], s.hoverRgb[3] * hover.alpha);
       gl.uniform1f(uniforms.uShadow, s.shadow);
+      gl.uniform1f(uniforms.uCornerRadius, cornerRadius);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
 
@@ -866,13 +874,13 @@ const GooeyNav = ({
       );
       if (!interactive) {
         return (
-          <li key={index} className="gooey-nav__item">
-            <span className="gooey-nav__link">{content}</span>
+          <li key={index} className="gooey-nav__item w-full sm:w-auto min-w-0">
+            <span className="gooey-nav__link w-full sm:w-auto justify-center !rounded-lg sm:!rounded-full">{content}</span>
           </li>
         );
       }
       const shared = {
-        className: 'gooey-nav__link',
+        className: 'gooey-nav__link w-full sm:w-auto justify-center !rounded-lg sm:!rounded-full',
         'aria-current': index === current ? ('page' as const) : undefined,
         onClick: (event: MouseEvent) => {
           if (!item.href || item.href === '#') event.preventDefault();
@@ -882,7 +890,7 @@ const GooeyNav = ({
       return (
         <li
           key={index}
-          className="gooey-nav__item"
+          className="gooey-nav__item w-full sm:w-auto min-w-0"
           data-gooey-index={index}
           data-active={index === current ? '' : undefined}
         >
@@ -901,17 +909,17 @@ const GooeyNav = ({
 
   return (
     <nav
-      className={`gooey-nav ${SIZES[size] ?? SIZES.md}${frame ? ' gooey-nav--framed' : ''} ${className}`.trim()}
+      className={`gooey-nav ${SIZES[size] ?? SIZES.md}${frame ? ' gooey-nav--framed !rounded-xl sm:!rounded-full' : ''} w-full sm:w-fit ${className}`.trim()}
       style={{ ...THEMES[palette], '--gn-pill': pillColor, '--gn-active-ink': textColor, ...style } as CSSProperties}
     >
-      {frame && <span className="gooey-nav__rim" />}
-      <div ref={stageRef} className="gooey-nav__stage">
+      {frame && <span className="gooey-nav__rim !rounded-xl sm:!rounded-full" />}
+      <div ref={stageRef} className="gooey-nav__stage w-full sm:w-auto">
         <canvas ref={canvasRef} className="gooey-nav__canvas" aria-hidden="true" />
-        <span ref={fallbackRef} className="gooey-nav__fallback" aria-hidden="true" />
-        <ul ref={listRef} className="gooey-nav__list">
+        <span ref={fallbackRef} className="gooey-nav__fallback !rounded-lg sm:!rounded-full" aria-hidden="true" />
+        <ul ref={listRef} className="gooey-nav__list grid grid-cols-2 sm:flex w-full sm:w-auto">
           {labels(true)}
         </ul>
-        <ul ref={overlayRef} className="gooey-nav__list gooey-nav__list--active" aria-hidden="true">
+        <ul ref={overlayRef} className="gooey-nav__list gooey-nav__list--active grid grid-cols-2 sm:flex w-full sm:w-auto" aria-hidden="true">
           {labels(false)}
         </ul>
       </div>

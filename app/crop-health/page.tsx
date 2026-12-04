@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Select, Table, Pagination } from 'antd';
+import { Select, Table, Pagination, Modal } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { motion } from 'motion/react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useTheme } from '@/components/providers/ThemeProvider';
 import { ShinyText } from '@/components/reactbits/ShinyText';
 import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
@@ -21,6 +22,7 @@ import {
   RefreshCw,
   AlertTriangle,
   FileText,
+  Eye,
 } from '@/components/icons/FlaticonIcons';
 import type {
   CropHealthApiResponse,
@@ -31,10 +33,26 @@ const CARDS_PAGE_SIZE = 24;
 
 export default function CropHealthPage() {
   const { messages, locale } = useLanguage();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
   const c = (messages as any).cropHealthPage;
 
   const [activeTab, setActiveTab] = useState<'disease' | 'pest'>('disease');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [isMobileScreen, setIsMobileScreen] = useState<boolean>(false);
+  const [selectedMobileRecord, setSelectedMobileRecord] = useState<CropHealthRecord | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => {
+      setIsMobileScreen(mq.matches);
+      if (!mq.matches) setSelectedMobileRecord(null);
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
   const [selectedCrop, setSelectedCrop] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [cardPage, setCardPage] = useState<number>(1);
@@ -134,8 +152,58 @@ export default function CropHealthPage() {
     [crops, records, c.allCrops]
   );
 
-  const columns: ColumnsType<CropHealthRecord> = useMemo(
-    () => [
+  const columns: ColumnsType<CropHealthRecord> = useMemo(() => {
+    if (isMobileScreen) {
+      return [
+        {
+          title: c.colSlNo,
+          dataIndex: 'slNo',
+          key: 'slNo',
+          width: 42,
+          align: 'center',
+          render: (val: string) => <span className="font-mono text-xs text-text-muted">{val}</span>,
+        },
+        {
+          title: c.colCrop,
+          dataIndex: 'crop',
+          key: 'crop',
+          width: '32%',
+          render: (val: string) => (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 max-w-full truncate">
+              <Sprout size={11} className="shrink-0" />
+              <span className="truncate">{val}</span>
+            </span>
+          ),
+        },
+        {
+          title: activeTab === 'disease' ? c.colDiseaseName : c.colPestName,
+          key: 'name',
+          render: (_, rec) => (
+            <span className="font-extrabold text-xs text-text-main block leading-snug line-clamp-2 break-words">
+              {locale === 'ta' && rec.nameTa ? rec.nameTa : rec.nameEn || rec.nameTa}
+            </span>
+          ),
+        },
+        {
+          title: '',
+          key: 'view',
+          width: 48,
+          align: 'center',
+          render: (_, rec) => (
+            <button
+              type="button"
+              onClick={() => setSelectedMobileRecord(rec)}
+              aria-label={`View advisory for ${rec.nameEn || rec.nameTa}`}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-600 dark:text-emerald-300 transition-colors cursor-pointer"
+            >
+              <Eye size={15} />
+            </button>
+          ),
+        },
+      ];
+    }
+
+    return [
       {
         title: c.colSlNo,
         dataIndex: 'slNo',
@@ -177,9 +245,8 @@ export default function CropHealthPage() {
           </p>
         ),
       },
-    ],
-    [c, activeTab, locale, getControlMessage]
-  );
+    ];
+  }, [c, activeTab, locale, getControlMessage, isMobileScreen]);
 
   const isDisease = activeTab === 'disease';
 
@@ -655,6 +722,8 @@ export default function CropHealthPage() {
                 columns={columns}
                 dataSource={filteredRecords}
                 rowKey="id"
+                tableLayout={isMobileScreen ? 'fixed' : undefined}
+                size={isMobileScreen ? 'small' : 'middle'}
                 pagination={{ pageSize: 15, showSizeChanger: false }}
                 className="reservoirs-table"
                 locale={{ emptyText: c.noDataText }}
@@ -669,6 +738,74 @@ export default function CropHealthPage() {
             </div>
           </div>
         )}
+
+        {/* Mobile Advisory Detail Popup Modal */}
+        <Modal
+          open={Boolean(selectedMobileRecord)}
+          onCancel={() => setSelectedMobileRecord(null)}
+          footer={null}
+          centered
+          width={480}
+          destroyOnHidden
+          styles={{
+            mask: {
+              backdropFilter: 'blur(4px) saturate(160%)',
+              WebkitBackdropFilter: 'blur(4px) saturate(160%)',
+              backgroundColor: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.45)',
+            },
+            container: {
+              backgroundColor: isDark ? 'rgba(11, 18, 32, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+              backdropFilter: 'blur(14px) saturate(170%)',
+              WebkitBackdropFilter: 'blur(14px) saturate(170%)',
+              borderRadius: '1.25rem',
+              padding: 0,
+              overflow: 'hidden',
+              border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid rgba(226, 232, 240, 0.85)',
+              boxShadow: isDark
+                ? '0 25px 60px -15px rgba(0, 0, 0, 0.75)'
+                : '0 25px 50px -12px rgba(15, 23, 42, 0.2)',
+            },
+            body: {
+              padding: '20px',
+              backgroundColor: 'transparent',
+              color: isDark ? '#f1f5f9' : '#0f172a',
+            },
+          }}
+        >
+          {selectedMobileRecord && (
+            <div className="space-y-4 pt-1">
+              <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3 pr-8">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                  <Sprout size={12} />
+                  <span>{selectedMobileRecord.crop}</span>
+                </span>
+                <span className="font-mono text-xs font-bold text-text-secondary bg-surface/80 px-2.5 py-1 rounded-lg border border-border-subtle">
+                  #{selectedMobileRecord.slNo}
+                </span>
+              </div>
+
+              <div>
+                <h3 className="font-display text-lg font-black text-text-main leading-snug m-0">
+                  {locale === 'ta' && selectedMobileRecord.nameTa
+                    ? selectedMobileRecord.nameTa
+                    : selectedMobileRecord.nameEn || selectedMobileRecord.nameTa}
+                </h3>
+                {locale === 'ta' && selectedMobileRecord.nameEn && selectedMobileRecord.nameTa && selectedMobileRecord.nameEn !== selectedMobileRecord.nameTa && (
+                  <p className="text-xs text-text-muted mt-1 m-0">{selectedMobileRecord.nameEn}</p>
+                )}
+              </div>
+
+              <div className="rounded-xl bg-surface/80 border border-border-subtle p-4 space-y-2">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  {c.colControlMessage}
+                </div>
+                <p className="text-xs sm:text-sm text-text-secondary whitespace-pre-line leading-relaxed m-0 max-h-64 overflow-y-auto pr-1">
+                  {getControlMessage(selectedMobileRecord)}
+                </p>
+              </div>
+            </div>
+          )}
+        </Modal>
       </div>
     </div>
   );

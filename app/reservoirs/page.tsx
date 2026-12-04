@@ -264,11 +264,12 @@ export default function ReservoirsPage() {
             e.stopPropagation();
             setActiveReservoir(res);
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/15 text-cyan-400 hover:bg-cyan-500/25 border border-cyan-500/30 hover:border-cyan-400 transition-all cursor-pointer shadow-sm group whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/15 text-cyan-400 hover:bg-cyan-500/25 border border-cyan-500/30 hover:border-cyan-400 transition-all cursor-pointer shadow-sm group whitespace-nowrap"
           title={m.viewDetails}
+          aria-label={m.viewDetails}
         >
           <span className="text-xs group-hover:scale-110 transition-transform">👁️</span>
-          <span>{m.viewButton}</span>
+          <span className="hidden sm:inline">{m.viewButton}</span>
         </motion.button>
       ),
     },

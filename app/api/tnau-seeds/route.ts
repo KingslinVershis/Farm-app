@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import * as cheerio from 'cheerio';
 import { getServerAuthenticatedUser, clearAuthCookies } from '@/lib/serverAuth';
 import { fetchLiveWithRetry, loadLiveGovSnapshot, saveLiveGovSnapshot } from '@/lib/liveGovCache';
+import { TNAU_SEEDS_FALLBACK } from '@/lib/data/tnau-seeds-fallback';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -74,6 +75,7 @@ export async function GET(request: NextRequest) {
 
   let items: TnauSeedItem[] = [];
   let isFallback = false;
+  let cacheSource: 'LIVE' | 'DB-LIVE' | 'VERIFIED-FALLBACK' = 'LIVE';
   let lastUpdated = new Date().toISOString();
 
   try {
@@ -87,8 +89,8 @@ export async function GET(request: NextRequest) {
           'Accept-Language': 'en-US,en;q=0.9',
         },
       },
-      15000,
-      1
+      6000,
+      0
     );
 
     if (!res.ok) {
@@ -226,25 +228,15 @@ export async function GET(request: NextRequest) {
       }));
       lastUpdated = stored.updatedAt.toISOString();
       isFallback = true;
+      cacheSource = 'DB-LIVE';
     } else {
-      return NextResponse.json<TnauSeedResponse>(
-        {
-          success: false,
-          sourceUrl: TNAU_URL,
-          sourceTitle: 'TNAU Agritech Portal :: Input Source (Seeds - TNAU Sale)',
-          totalItems: 0,
-          categories: [],
-          lastUpdated: new Date().toISOString(),
-          data: [],
-          error: 'Live TNAU seed catalog server is temporarily unavailable. Please try again.',
-        },
-        {
-          status: 502,
-          headers: {
-            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-          },
-        }
-      );
+      items = TNAU_SEEDS_FALLBACK.map((s) => ({
+        ...s,
+        particulars: cleanText(s.particulars),
+        rawPriceText: cleanText(s.rawPriceText),
+      }));
+      isFallback = true;
+      cacheSource = 'VERIFIED-FALLBACK';
     }
   }
 
@@ -282,7 +274,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(response, {
     headers: {
       'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-      'X-Cache': isFallback ? 'DB-LIVE' : 'MISS',
+      'X-Cache': cacheSource,
     },
   });
 }

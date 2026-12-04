@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { DatePicker, Table, Pagination, App } from 'antd';
+import { DatePicker, Table, Pagination, App, Modal } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { motion } from 'motion/react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useTheme } from '@/components/providers/ThemeProvider';
 import { ShinyText } from '@/components/reactbits/ShinyText';
 import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
@@ -26,6 +27,7 @@ import {
   TableList,
   Compass,
   X,
+  Eye,
 } from '@/components/icons/FlaticonIcons';
 import type {
   RainfallApiResponse,
@@ -96,7 +98,28 @@ function getRainIntensity(mm: number) {
 export default function RainfallPage() {
   const { message } = App.useApp();
   const { messages, locale } = useLanguage();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
   const r = (messages as any).rainfallPage;
+
+  const [isMobileScreen, setIsMobileScreen] = useState<boolean>(false);
+  const [selectedMobileDistrict, setSelectedMobileDistrict] = useState<RainfallDistrictRecord | null>(null);
+  const [selectedMobileTaluk, setSelectedMobileTaluk] = useState<TalukAggregateRow | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => {
+      setIsMobileScreen(mq.matches);
+      if (!mq.matches) {
+        setSelectedMobileDistrict(null);
+        setSelectedMobileTaluk(null);
+      }
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   const [selectedDate, setSelectedDate] = useState<string>(() => dayjs().format('YYYY-MM-DD'));
   const [data, setData] = useState<RainfallApiResponse | null>(null);
@@ -411,8 +434,54 @@ export default function RainfallPage() {
   }, [filteredStations, cardPage]);
 
   // Table Columns
-  const districtColumns: ColumnsType<RainfallDistrictRecord> = useMemo(
-    () => [
+  const districtColumns: ColumnsType<RainfallDistrictRecord> = useMemo(() => {
+    if (isMobileScreen) {
+      return [
+        {
+          title: r.colDistrict,
+          key: 'district',
+          render: (_, rec) => (
+            <div className="min-w-0">
+              <span className="font-extrabold text-xs text-text-main block leading-snug truncate">
+                {locale === 'ta' && rec.name_ta ? rec.name_ta : rec.name_en}
+              </span>
+              <span className="text-[11px] text-text-muted truncate block">{rec.region}</span>
+            </div>
+          ),
+        },
+        {
+          title: r.colStations,
+          dataIndex: 'stations',
+          key: 'stations',
+          align: 'right',
+          width: 78,
+          render: (val: number) => (
+            <span className="font-mono text-xs font-bold text-text-main whitespace-nowrap">{val}</span>
+          ),
+        },
+        {
+          title: '',
+          key: 'view',
+          align: 'center',
+          width: 48,
+          render: (_, rec) => (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedMobileDistrict(rec);
+              }}
+              aria-label={`View ${rec.name_en} details`}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-600 dark:text-cyan-300 transition-colors cursor-pointer"
+            >
+              <Eye size={15} />
+            </button>
+          ),
+        },
+      ];
+    }
+
+    return [
       {
         title: r.colDistrict,
         key: 'district',
@@ -480,12 +549,54 @@ export default function RainfallPage() {
           </div>
         ),
       },
-    ],
-    [r, locale, maxDistrictAvg]
-  );
+    ];
+  }, [r, locale, maxDistrictAvg, isMobileScreen]);
 
-  const talukColumns: ColumnsType<TalukAggregateRow> = useMemo(
-    () => [
+  const talukColumns: ColumnsType<TalukAggregateRow> = useMemo(() => {
+    if (isMobileScreen) {
+      return [
+        {
+          title: r.colTaluk,
+          dataIndex: 'taluk',
+          key: 'taluk',
+          render: (val: string, rec) => (
+            <div className="min-w-0">
+              <span className="font-extrabold text-xs text-text-main block leading-snug truncate">{val}</span>
+              <span className="text-[11px] text-text-muted truncate block">{rec.districtName}</span>
+            </div>
+          ),
+        },
+        {
+          title: r.colRegion,
+          dataIndex: 'region',
+          key: 'region',
+          width: '36%',
+          render: (val: string) => (
+            <span className="text-[11px] font-semibold text-text-secondary leading-snug block truncate">
+              {val}
+            </span>
+          ),
+        },
+        {
+          title: '',
+          key: 'view',
+          align: 'center',
+          width: 48,
+          render: (_, rec) => (
+            <button
+              type="button"
+              onClick={() => setSelectedMobileTaluk(rec)}
+              aria-label={`View ${rec.taluk} details`}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-600 dark:text-cyan-300 transition-colors cursor-pointer"
+            >
+              <Eye size={15} />
+            </button>
+          ),
+        },
+      ];
+    }
+
+    return [
       {
         title: r.colTaluk,
         dataIndex: 'taluk',
@@ -536,9 +647,8 @@ export default function RainfallPage() {
           </div>
         ),
       },
-    ],
-    [r]
-  );
+    ];
+  }, [r, isMobileScreen]);
 
   const stationColumns: ColumnsType<RainfallStationRecord> = useMemo(
     () => [
@@ -1423,6 +1533,8 @@ export default function RainfallPage() {
                   columns={districtColumns}
                   dataSource={filteredDistricts}
                   rowKey="district_id"
+                  tableLayout={isMobileScreen ? 'fixed' : undefined}
+                  size={isMobileScreen ? 'small' : 'middle'}
                   pagination={{ pageSize: 15, showSizeChanger: false }}
                   className="reservoirs-table"
                   locale={{ emptyText: r.noDataText }}
@@ -1451,6 +1563,8 @@ export default function RainfallPage() {
                   columns={talukColumns}
                   dataSource={filteredTaluks}
                   rowKey="key"
+                  tableLayout={isMobileScreen ? 'fixed' : undefined}
+                  size={isMobileScreen ? 'small' : 'middle'}
                   pagination={{ pageSize: 15, showSizeChanger: false }}
                   className="reservoirs-table"
                   locale={{ emptyText: r.noDataText }}
@@ -1482,6 +1596,193 @@ export default function RainfallPage() {
             </div>
           </div>
         )}
+
+        {/* Mobile District Rainfall Detail Modal */}
+        <Modal
+          open={Boolean(selectedMobileDistrict)}
+          onCancel={() => setSelectedMobileDistrict(null)}
+          footer={null}
+          centered
+          width={460}
+          destroyOnHidden
+          styles={{
+            mask: {
+              backdropFilter: 'blur(4px) saturate(160%)',
+              WebkitBackdropFilter: 'blur(4px) saturate(160%)',
+              backgroundColor: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.45)',
+            },
+            container: {
+              backgroundColor: isDark ? 'rgba(11, 18, 32, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+              backdropFilter: 'blur(14px) saturate(170%)',
+              WebkitBackdropFilter: 'blur(14px) saturate(170%)',
+              borderRadius: '1.25rem',
+              padding: 0,
+              overflow: 'hidden',
+              border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid rgba(226, 232, 240, 0.85)',
+              boxShadow: isDark
+                ? '0 25px 60px -15px rgba(0, 0, 0, 0.75)'
+                : '0 25px 50px -12px rgba(15, 23, 42, 0.2)',
+            },
+            body: {
+              padding: '20px',
+              backgroundColor: 'transparent',
+              color: isDark ? '#f1f5f9' : '#0f172a',
+            },
+          }}
+        >
+          {selectedMobileDistrict && (
+            <div className="space-y-4 pt-1">
+              <div className="border-b border-border-subtle pb-3 pr-8">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30 mb-2">
+                  <Compass size={11} />
+                  <span>{selectedMobileDistrict.region}</span>
+                </span>
+                <h3 className="font-display text-lg font-black text-text-main leading-snug m-0">
+                  {locale === 'ta' && selectedMobileDistrict.name_ta
+                    ? selectedMobileDistrict.name_ta
+                    : selectedMobileDistrict.name_en}
+                </h3>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                    {r.colStations}
+                  </span>
+                  <span className="font-mono text-base font-black text-text-main">
+                    {selectedMobileDistrict.stations}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                    {r.colTaluks}
+                  </span>
+                  <span className="font-mono text-base font-black text-text-main">
+                    {selectedMobileDistrict.taluks}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                    {r.colAverage}
+                  </span>
+                  <span className="font-mono text-base font-black text-cyan-600 dark:text-cyan-400">
+                    {Number(selectedMobileDistrict.avg).toFixed(1)} mm
+                  </span>
+                </div>
+                <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                    {r.colHighest}
+                  </span>
+                  <span className="font-mono text-base font-black text-emerald-600 dark:text-emerald-400">
+                    {Number(selectedMobileDistrict.max).toFixed(1)} mm
+                  </span>
+                </div>
+              </div>
+
+              {selectedMobileDistrict.max_station && (
+                <div className="rounded-xl bg-surface/80 border border-border-subtle p-3 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-text-muted font-semibold inline-flex items-center gap-1.5">
+                    <MapPin size={13} className="text-emerald-500" />
+                    <span>{r.colStation}</span>
+                  </span>
+                  <span className="font-bold text-text-main text-right">
+                    {selectedMobileDistrict.max_station}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </Modal>
+
+        {/* Mobile Taluk Rainfall Detail Modal */}
+        <Modal
+          open={Boolean(selectedMobileTaluk)}
+          onCancel={() => setSelectedMobileTaluk(null)}
+          footer={null}
+          centered
+          width={460}
+          destroyOnHidden
+          styles={{
+            mask: {
+              backdropFilter: 'blur(4px) saturate(160%)',
+              WebkitBackdropFilter: 'blur(4px) saturate(160%)',
+              backgroundColor: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.45)',
+            },
+            container: {
+              backgroundColor: isDark ? 'rgba(11, 18, 32, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+              backdropFilter: 'blur(14px) saturate(170%)',
+              WebkitBackdropFilter: 'blur(14px) saturate(170%)',
+              borderRadius: '1.25rem',
+              padding: 0,
+              overflow: 'hidden',
+              border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid rgba(226, 232, 240, 0.85)',
+              boxShadow: isDark
+                ? '0 25px 60px -15px rgba(0, 0, 0, 0.75)'
+                : '0 25px 50px -12px rgba(15, 23, 42, 0.2)',
+            },
+            body: {
+              padding: '20px',
+              backgroundColor: 'transparent',
+              color: isDark ? '#f1f5f9' : '#0f172a',
+            },
+          }}
+        >
+          {selectedMobileTaluk && (
+            <div className="space-y-4 pt-1">
+              <div className="border-b border-border-subtle pb-3 pr-8">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30 mb-2">
+                  <Compass size={11} />
+                  <span>{selectedMobileTaluk.region}</span>
+                </span>
+                <h3 className="font-display text-lg font-black text-text-main leading-snug m-0">
+                  {selectedMobileTaluk.taluk}
+                </h3>
+                <p className="text-xs text-text-muted mt-0.5 m-0">
+                  {selectedMobileTaluk.districtName}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                    {r.colStations}
+                  </span>
+                  <span className="font-mono text-base font-black text-text-main">
+                    {selectedMobileTaluk.stationsCount}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                    {r.colAverage}
+                  </span>
+                  <span className="font-mono text-sm font-black text-cyan-600 dark:text-cyan-400">
+                    {selectedMobileTaluk.avgMm.toFixed(1)} mm
+                  </span>
+                </div>
+                <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                    {r.colHighest}
+                  </span>
+                  <span className="font-mono text-sm font-black text-emerald-600 dark:text-emerald-400">
+                    {selectedMobileTaluk.maxMm.toFixed(1)} mm
+                  </span>
+                </div>
+              </div>
+
+              {selectedMobileTaluk.maxStation && (
+                <div className="rounded-xl bg-surface/80 border border-border-subtle p-3 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-text-muted font-semibold inline-flex items-center gap-1.5">
+                    <MapPin size={13} className="text-emerald-500" />
+                    <span>{r.colStation}</span>
+                  </span>
+                  <span className="font-bold text-text-main text-right">
+                    {selectedMobileTaluk.maxStation}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </Modal>
       </div>
     </div>
   );

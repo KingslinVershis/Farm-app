@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import {
-  BellIcon,
   MenuIcon,
   XIcon,
   SproutIcon,
@@ -636,7 +635,7 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
           </nav>
         </div>
 
-        {/* Right Section: Language Switch, Theme Switch, Notifications, User Profile (at page right end) */}
+        {/* Right Section: Language Switch, Theme Switch, User Profile (at page right end) */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 shrink-0">
           {/* Global Language Switch (same style as login/signup topbar) */}
           <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-black/60 p-0.5 sm:p-1 shadow-sm dark:shadow-lg backdrop-blur-md">
@@ -674,15 +673,6 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
 
           {/* Global Theme Switch */}
           <ThemeSwitch id="topbar-theme-switch" className="scale-90 sm:scale-100 origin-right" />
-
-          {/* Notifications Button */}
-          <button
-            className="relative flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-white/10 glass-surface text-text-secondary transition-colors hover:text-text-main cursor-pointer shadow-sm shrink-0"
-            aria-label="Notifications"
-          >
-            <BellIcon size={17} />
-            <span className="absolute right-1.5 top-1.5 sm:right-2 sm:top-2 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-slate-900" />
-          </button>
 
           {/* USER PROFILE DROPDOWN TRIGGER */}
           <div className="relative shrink-0" ref={dropdownRef}>

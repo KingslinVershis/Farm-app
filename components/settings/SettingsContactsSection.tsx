@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Table } from 'antd';
+import { Modal, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useTheme } from '@/components/providers/ThemeProvider';
 import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
 import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import {
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   Store,
   MapPin,
+  Eye,
 } from '@/components/icons/FlaticonIcons';
 import type {
   OfficialCard,
@@ -31,9 +33,32 @@ export interface DistrictBlockContactItem extends DistrictBlockContact {
   _rowKey: string;
 }
 
+type MobileContactSelection =
+  | { kind: 'hq'; item: HeadquarterContactItem }
+  | { kind: 'district'; item: DistrictBlockContactItem };
+
 export const SettingsContactsSection: React.FC = () => {
   const { messages } = useLanguage();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
   const c = (messages as any).settingsContacts;
+
+  const [isMobileScreen, setIsMobileScreen] = useState<boolean>(false);
+  const [selectedMobileContact, setSelectedMobileContact] = useState<MobileContactSelection | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => {
+      setIsMobileScreen(mq.matches);
+      if (!mq.matches) {
+        setSelectedMobileContact(null);
+      }
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   // 1. Officials & Headquarters State
   const [officials, setOfficials] = useState<OfficialCard[]>([]);
@@ -143,8 +168,52 @@ export const SettingsContactsSection: React.FC = () => {
   }, [headquarters, hqSearch]);
 
   // Headquarters Table Columns
-  const hqColumns: ColumnsType<HeadquarterContactItem> = useMemo(
-    () => [
+  const hqColumns: ColumnsType<HeadquarterContactItem> = useMemo(() => {
+    if (isMobileScreen) {
+      return [
+        {
+          title: c.colDesignation,
+          dataIndex: 'designation',
+          key: 'designation',
+          render: (val: string) => (
+            <span className="font-semibold text-xs text-emerald-600 dark:text-emerald-300 block leading-snug break-words">
+              {val || '—'}
+            </span>
+          ),
+        },
+        {
+          title: c.colName,
+          dataIndex: 'name',
+          key: 'name',
+          render: (val: string) => (
+            <span className="font-bold text-xs text-text-main block leading-snug break-words">
+              {val || '—'}
+            </span>
+          ),
+        },
+        {
+          title: '',
+          key: 'view',
+          align: 'center',
+          width: 48,
+          render: (_, rec) => (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedMobileContact({ kind: 'hq', item: rec });
+              }}
+              aria-label={`View ${rec.name || rec.designation} details`}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-600 dark:text-emerald-300 transition-colors cursor-pointer"
+            >
+              <Eye size={15} />
+            </button>
+          ),
+        },
+      ];
+    }
+
+    return [
       {
         title: c.colSlNo,
         dataIndex: 'slNo',
@@ -203,13 +272,56 @@ export const SettingsContactsSection: React.FC = () => {
             <span className="text-xs text-text-muted">{c.noEmail}</span>
           ),
       },
-    ],
-    [c]
-  );
+    ];
+  }, [c, isMobileScreen]);
 
   // District & Block Table Columns
-  const districtColumns: ColumnsType<DistrictBlockContactItem> = useMemo(
-    () => [
+  const districtColumns: ColumnsType<DistrictBlockContactItem> = useMemo(() => {
+    if (isMobileScreen) {
+      return [
+        {
+          title: c.colHq,
+          dataIndex: 'head',
+          key: 'head',
+          render: (val: string) => (
+            <span className="font-bold text-xs text-text-main block leading-snug break-words">
+              {val || '—'}
+            </span>
+          ),
+        },
+        {
+          title: c.colName,
+          dataIndex: 'name',
+          key: 'name',
+          render: (val: string) => (
+            <span className="font-extrabold text-xs text-text-main block leading-snug break-words">
+              {val || '—'}
+            </span>
+          ),
+        },
+        {
+          title: '',
+          key: 'view',
+          align: 'center',
+          width: 48,
+          render: (_, rec) => (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedMobileContact({ kind: 'district', item: rec });
+              }}
+              aria-label={`View ${rec.name || rec.head} details`}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-600 dark:text-cyan-300 transition-colors cursor-pointer"
+            >
+              <Eye size={15} />
+            </button>
+          ),
+        },
+      ];
+    }
+
+    return [
       {
         title: '#',
         key: 'index',
@@ -292,9 +404,8 @@ export const SettingsContactsSection: React.FC = () => {
             <span className="text-xs text-text-muted">{c.noEmail}</span>
           ),
       },
-    ],
-    [c, districtPage, districtPageSize]
-  );
+    ];
+  }, [c, districtPage, districtPageSize, isMobileScreen]);
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -433,6 +544,8 @@ export const SettingsContactsSection: React.FC = () => {
               dataSource={filteredHeadquarters}
               rowKey="_rowKey"
               pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
+              tableLayout={isMobileScreen ? 'fixed' : undefined}
+              size={isMobileScreen ? 'small' : 'middle'}
               className="reservoirs-table"
               loading={loadingHq}
               locale={{ emptyText: c.noHqFound }}
@@ -506,20 +619,174 @@ export const SettingsContactsSection: React.FC = () => {
                   setDistrictPageSize(ps);
                 },
               }}
+              tableLayout={isMobileScreen ? 'fixed' : undefined}
+              size={isMobileScreen ? 'small' : 'middle'}
               className="reservoirs-table"
               loading={loadingDistrict}
               locale={{ emptyText: c.noDistrictFound }}
             />
           </div>
-
-          <div className="flex items-center justify-between px-5 py-3.5 border-t border-border-light bg-surface/40 text-xs text-text-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck size={13} className="text-emerald-500" />
-              {c.sourceNote}
-            </span>
-          </div>
         </div>
       </section>
+
+      {/* Mobile Contact Detail Modal */}
+      <Modal
+        open={Boolean(selectedMobileContact)}
+        onCancel={() => setSelectedMobileContact(null)}
+        footer={null}
+        centered
+        width={460}
+        destroyOnHidden
+        styles={{
+          mask: {
+            backdropFilter: 'blur(4px) saturate(160%)',
+            WebkitBackdropFilter: 'blur(4px) saturate(160%)',
+            backgroundColor: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.45)',
+          },
+          container: {
+            backgroundColor: isDark ? 'rgba(11, 18, 32, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+            backdropFilter: 'blur(14px) saturate(170%)',
+            WebkitBackdropFilter: 'blur(14px) saturate(170%)',
+            borderRadius: '1.25rem',
+            padding: 0,
+            overflow: 'hidden',
+            border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid rgba(226, 232, 240, 0.85)',
+            boxShadow: isDark
+              ? '0 25px 60px -15px rgba(0, 0, 0, 0.75)'
+              : '0 25px 50px -12px rgba(15, 23, 42, 0.2)',
+          },
+          body: {
+            padding: '20px',
+            backgroundColor: 'transparent',
+            color: isDark ? '#f1f5f9' : '#0f172a',
+          },
+        }}
+      >
+        {selectedMobileContact?.kind === 'hq' && (
+          <div className="space-y-4 pt-1">
+            <div className="border-b border-border-subtle pb-3 pr-8">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                {selectedMobileContact.item.slNo && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-surface border border-border-subtle text-text-muted">
+                    #{selectedMobileContact.item.slNo}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">
+                  <Store size={11} />
+                  <span>{selectedMobileContact.item.headquarters || '—'}</span>
+                </span>
+              </div>
+              <h3 className="font-display text-lg font-black text-text-main leading-snug m-0">
+                {selectedMobileContact.item.name || '—'}
+              </h3>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                  {c.colDesignation}
+                </span>
+                <span className="text-sm font-bold text-emerald-600 dark:text-emerald-300">
+                  {selectedMobileContact.item.designation || '—'}
+                </span>
+              </div>
+
+              <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                  {c.colHq}
+                </span>
+                <span className="text-sm font-bold text-text-main">
+                  {selectedMobileContact.item.headquarters || '—'}
+                </span>
+              </div>
+
+              <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                  {c.colEmail}
+                </span>
+                {selectedMobileContact.item.email ? (
+                  <a
+                    href={`mailto:${selectedMobileContact.item.email}`}
+                    className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-cyan-600 dark:text-cyan-400 hover:underline break-all"
+                  >
+                    <Mail size={13} className="shrink-0" />
+                    <span>{selectedMobileContact.item.email}</span>
+                  </a>
+                ) : (
+                  <span className="text-xs text-text-muted">{c.noEmail}</span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedMobileContact?.kind === 'district' && (
+          <div className="space-y-4 pt-1">
+            <div className="border-b border-border-subtle pb-3 pr-8">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                  <MapPin size={11} />
+                  <span>{selectedMobileContact.item.District_Name || '—'}</span>
+                </span>
+                {selectedMobileContact.item.design && (
+                  <span className="inline-block px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 font-mono">
+                    {selectedMobileContact.item.design}
+                  </span>
+                )}
+              </div>
+              <h3 className="font-display text-lg font-black text-text-main leading-snug m-0">
+                {selectedMobileContact.item.name || '—'}
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5">
+              <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                  {c.colHq}
+                </span>
+                <span className="text-sm font-bold text-text-main">
+                  {selectedMobileContact.item.head || '—'}
+                </span>
+              </div>
+
+              <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                  {c.colBlock}
+                </span>
+                <span className="text-sm font-semibold text-text-main">
+                  {selectedMobileContact.item.Block_Name || c.noBlock}
+                </span>
+              </div>
+
+              <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                  {c.colDesignation}
+                </span>
+                <span className="text-sm font-bold text-cyan-600 dark:text-cyan-300 font-mono">
+                  {selectedMobileContact.item.design || '—'}
+                </span>
+              </div>
+
+              <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                  {c.colEmail}
+                </span>
+                {selectedMobileContact.item.email ? (
+                  <a
+                    href={`mailto:${selectedMobileContact.item.email}`}
+                    className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-cyan-600 dark:text-cyan-400 hover:underline break-all"
+                  >
+                    <Mail size={13} className="shrink-0" />
+                    <span>{selectedMobileContact.item.email}</span>
+                  </a>
+                ) : (
+                  <span className="text-xs text-text-muted">{c.noEmail}</span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };
