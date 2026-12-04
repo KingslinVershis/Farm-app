@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import { en, TranslationType } from '@/messages/en';
 import { tamil } from '@/messages/tamil';
+import { isUserLoggedInClientSide } from '@/lib/clientUser';
 
 export type Locale = 'en' | 'ta';
 
@@ -39,9 +40,10 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   const isPublicRoute = () =>
     typeof window !== 'undefined' &&
-    ['/signin', '/signup', '/forgot-password', '/copy-otp'].some(
+    (['/signin', '/signup', '/forgot-password', '/copy-otp'].some(
       (route) => window.location.pathname === route || window.location.pathname.startsWith(`${route}/`)
-    );
+    ) ||
+      (window.location.pathname === '/' && !isUserLoggedInClientSide()));
 
   const setLocale = (newLocale: Locale) => {
     setLocaleState(newLocale);

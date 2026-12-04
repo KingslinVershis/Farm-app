@@ -211,10 +211,7 @@ function AuthCardInner({ initialMode }: AuthCardProps) {
 
     const startTime = Date.now();
     const LOADER_DURATION_MS = 3500; // Minimum loader duration (3.5s); extends automatically if API takes longer
-    const redirectUrl =
-      typeof window !== 'undefined'
-        ? new URLSearchParams(window.location.search).get('redirect') || '/'
-        : '/';
+    const redirectUrl = '/';
 
     try {
       setSignInLoading(true);
@@ -513,20 +510,30 @@ function AuthCardInner({ initialMode }: AuthCardProps) {
               </AnimatePresence>
             </div>
 
-            {/* Slider / Pagination interactive dashes */}
-            <div className="flex items-center gap-2 pt-2">
-              {CAROUSEL_SLIDES.map((_, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setActiveSlide(idx)}
-                  className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${activeSlide === idx
-                    ? 'w-8 bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.7)]'
-                    : 'w-3.5 bg-white/35 hover:bg-white/60'
-                    }`}
-                  aria-label={`Go to slide ${idx + 1}`}
-                />
-              ))}
+            {/* Slider / Pagination interactive dashes + Explore Home action */}
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <div className="flex items-center gap-2">
+                {CAROUSEL_SLIDES.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setActiveSlide(idx)}
+                    className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${activeSlide === idx
+                      ? 'w-8 bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.7)]'
+                      : 'w-3.5 bg-white/35 hover:bg-white/60'
+                      }`}
+                    aria-label={`Go to slide ${idx + 1}`}
+                  />
+                ))}
+              </div>
+
+              <Link
+                href="/"
+                className="keep-white inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-emerald-500 border border-white/25 hover:border-emerald-400 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-lg backdrop-blur-md transition-all active:scale-95 shrink-0"
+              >
+                <span>{t.exploreBtn || 'Explore'}</span>
+                <ArrowRight size={13} />
+              </Link>
             </div>
           </div>
         </motion.div>

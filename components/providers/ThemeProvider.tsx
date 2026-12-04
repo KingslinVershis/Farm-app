@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { isUserLoggedInClientSide } from '@/lib/clientUser';
 
 export type Theme = 'dark' | 'light';
 
@@ -52,9 +53,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const isPublicRoute = () =>
     typeof window !== 'undefined' &&
-    ['/signin', '/signup', '/forgot-password', '/copy-otp'].some(
+    (['/signin', '/signup', '/forgot-password', '/copy-otp'].some(
       (route) => window.location.pathname === route || window.location.pathname.startsWith(`${route}/`)
-    );
+    ) ||
+      (window.location.pathname === '/' && !isUserLoggedInClientSide()));
 
   const persistThemePreference = (nextTheme: Theme) => {
     if (isPublicRoute()) return;

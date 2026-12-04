@@ -1105,6 +1105,7 @@ export const tamil: TranslationType = {
     forgotPassword: 'கடவுச்சொல் மறந்துவிட்டதா?',
     signInBtn: 'டாஷ்போர்டில் உள்நுழைக',
     signingIn: 'சரிபார்க்கிறது...',
+    exploreBtn: 'ஆராய்க',
     noAccount: 'கணக்கு இல்லையா?',
     signUpLink: 'புதிய கணக்கு தொடங்குங்கள்',
     demoLogin: '⚡ ஒரு-கிளிக் டெமோ: முனைவர் எம். சுவாமிநாதன் (வேளாண் நிபுணர்)',
@@ -1700,5 +1701,6 @@ export const tamil: TranslationType = {
     fullDiagnostics: 'முழு விவரங்கள்',
     highPrefix: 'அதிகம் ',
     lowPrefix: '• குறைவு ',
+    doubleClickToFlip: 'அட்டையைத் திருப்ப இருமுறை கிளிக் செய்யவும்',
   },
 };

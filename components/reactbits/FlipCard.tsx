@@ -31,6 +31,7 @@ export interface FlipCardProps {
   onFlipChange?: (flipped: boolean) => void;
   axis?: 'x' | 'y';
   flipOnClick?: boolean;
+  flipOnDoubleClick?: boolean;
   draggable?: boolean;
   dragDistance?: number;
   tilt?: boolean;
@@ -63,6 +64,7 @@ export default function FlipCard({
   onFlipChange,
   axis = 'y',
   flipOnClick = true,
+  flipOnDoubleClick = false,
   draggable = true,
   dragDistance = 0,
   tilt = true,
@@ -98,11 +100,15 @@ export default function FlipCard({
     id: number;
     x: number;
     y: number;
+    tStart: number;
     base: number;
     moved: boolean;
+    movedAny: boolean;
     slop: number;
     hist: Array<{ t: number; v: number }>;
   } | null>(null);
+  const lastTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
+  const lastTouchFlipAtRef = useRef<number>(0);
   const spin = useRef<{ stop: () => void } | null>(null);
   const target = useRef(shown ? 180 : 0);
 
@@ -167,25 +173,32 @@ export default function FlipCard({
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled || e.button !== 0 || grip.current) return;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {}
+    if (draggable) {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {}
+    }
     spin.current?.stop();
     grip.current = {
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
+      tStart: performance.now(),
       base: turn.get(),
       moved: false,
+      movedAny: false,
       slop: e.pointerType === 'touch' ? SLOP.coarse : SLOP.fine,
       hist: [],
     };
-    if (!reduce) lift.set(hoverScale);
+    if (!reduce && e.pointerType !== 'touch') lift.set(hoverScale);
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = grip.current;
     if (g && g.id === e.pointerId) {
+      if (!g.movedAny && Math.hypot(e.clientX - g.x, e.clientY - g.y) > g.slop) {
+        g.movedAny = true;
+      }
       const d = axis === 'x' ? e.clientY - g.y : e.clientX - g.x;
       if (!g.moved) {
         if (Math.abs(d) < g.slop || !draggable || reduce) return;
@@ -218,16 +231,43 @@ export default function FlipCard({
     const g = grip.current;
     if (!g || g.id !== e.pointerId) return;
     grip.current = null;
-    try {
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {}
+    if (draggable) {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {}
+    }
     setDragging(false);
     if (e.pointerType === 'touch' || !rootRef.current?.matches(':hover')) rest();
     if (!g.moved) {
-      if (!cancelled && flipOnClick) flip(false);
-      else settle(target.current, 0, false);
+      if (cancelled || g.movedAny) {
+        lastTapRef.current = null;
+        settle(target.current, 0, false);
+        return;
+      }
+      if (flipOnClick) {
+        flip(false);
+      } else if (flipOnDoubleClick && e.pointerType === 'touch') {
+        const now = performance.now();
+        const prev = lastTapRef.current;
+        if (now - g.tStart >= 350) {
+          lastTapRef.current = null;
+        } else if (
+          prev &&
+          now - prev.t < 350 &&
+          Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 32
+        ) {
+          lastTapRef.current = null;
+          lastTouchFlipAtRef.current = now;
+          flip(false);
+        } else {
+          lastTapRef.current = { t: now, x: e.clientX, y: e.clientY };
+        }
+      } else {
+        settle(target.current, 0, false);
+      }
       return;
     }
+    lastTapRef.current = null;
     const here = turn.get();
     let velocity = 0;
     const a = g.hist[0];
@@ -245,7 +285,13 @@ export default function FlipCard({
   };
 
   const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!disabled && e.detail === 0) flip(true);
+    if (!disabled && flipOnClick && e.detail === 0) flip(true);
+  };
+
+  const onDoubleClick = () => {
+    if (disabled || !flipOnDoubleClick) return;
+    if (performance.now() - lastTouchFlipAtRef.current < 450) return;
+    flip(false);
   };
 
   const rotorStyle: any = {
@@ -285,6 +331,7 @@ export default function FlipCard({
       }}
       onKeyDown={onKeyDown}
       onClick={onClick}
+      onDoubleClick={onDoubleClick}
       onDragStart={(e) => e.preventDefault()}
       style={
         {

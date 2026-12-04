@@ -68,7 +68,7 @@ export const SavedPlanCard: React.FC<SavedPlanCardProps> = ({
   const isHeldRef = React.useRef(false);
 
   const onCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (!onStartHoldDrag || e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('button') || target.closest('a')) {
       return;
@@ -83,7 +83,7 @@ export const SavedPlanCard: React.FC<SavedPlanCardProps> = ({
       isHeldRef.current = true;
       const cardEl = document.getElementById(`saved-card-${plan.id}`);
       const rect = cardEl ? cardEl.getBoundingClientRect() : null;
-      onStartHoldDrag?.(plan, { clientX: startX, clientY: startY }, rect, index);
+      onStartHoldDrag(plan, { clientX: startX, clientY: startY }, rect, index);
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate(40);
       }
@@ -91,14 +91,14 @@ export const SavedPlanCard: React.FC<SavedPlanCardProps> = ({
   };
 
   const onCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!startPosRef.current || isHeldRef.current) return;
+    if (!onStartHoldDrag || !startPosRef.current || isHeldRef.current) return;
     const dist = Math.hypot(e.clientX - startPosRef.current.x, e.clientY - startPosRef.current.y);
     if (dist > 12) {
       if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
       isHeldRef.current = true;
       const cardEl = document.getElementById(`saved-card-${plan.id}`);
       const rect = cardEl ? cardEl.getBoundingClientRect() : null;
-      onStartHoldDrag?.(plan, { clientX: e.clientX, clientY: e.clientY }, rect, index);
+      onStartHoldDrag(plan, { clientX: e.clientX, clientY: e.clientY }, rect, index);
     }
   };
 
@@ -107,7 +107,7 @@ export const SavedPlanCard: React.FC<SavedPlanCardProps> = ({
       clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
     }
-    if (!isHeldRef.current) {
+    if (onStartHoldDrag && !isHeldRef.current) {
       const target = e.target as HTMLElement;
       if (!target.closest('button') && !target.closest('a')) {
         onSelect(plan.id);
@@ -126,9 +126,19 @@ export const SavedPlanCard: React.FC<SavedPlanCardProps> = ({
     isHeldRef.current = false;
   };
 
+  const onCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (onStartHoldDrag || showDeleteConfirm) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button') || target.closest('a')) {
+      return;
+    }
+    onSelect(plan.id);
+  };
+
   return (
     <div
       id={`saved-card-${plan.id}`}
+      onClick={onCardClick}
       onPointerDown={onCardPointerDown}
       onPointerMove={onCardPointerMove}
       onPointerUp={onCardPointerUp}

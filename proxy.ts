@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuthToken, AUTH_COOKIE_NAME } from './lib/auth';
 
-// Public frontend pages
+// Auth pages (redirect away if already authenticated)
 const PUBLIC_PAGES = ['/signin', '/signup', '/forgot-password', '/copy-otp'];
 
 // Public API endpoints
@@ -68,14 +68,12 @@ export async function proxy(request: NextRequest) {
   }
 
   // 4. Page Route Protection (Frontend)
-  const isPublicPage = PUBLIC_PAGES.some((page) => pathname === page || pathname.startsWith(`${page}/`));
+  const isAuthPage = PUBLIC_PAGES.some((page) => pathname === page || pathname.startsWith(`${page}/`));
+  const isPublicLanding = pathname === '/';
 
-  if (!isAuthenticated && !isPublicPage) {
+  if (!isAuthenticated && !isAuthPage && !isPublicLanding) {
     // Unauthenticated or expired (>24h) user attempting to access protected route -> Clear cookies & redirect to /signin
     const loginUrl = new URL('/signin', request.url);
-    if (pathname !== '/') {
-      loginUrl.searchParams.set('redirect', pathname);
-    }
     const res = NextResponse.redirect(loginUrl);
     if (cookieToken) {
       res.cookies.delete(AUTH_COOKIE_NAME);
@@ -84,24 +82,27 @@ export async function proxy(request: NextRequest) {
     return res;
   }
 
-  if (isAuthenticated && isPublicPage) {
-    // Authenticated user attempting to access login/signup -> Redirect to intended destination or dashboard
-    const redirectParam = request.nextUrl.searchParams.get('redirect');
-    const isSafeRedirect =
-      Boolean(redirectParam) &&
-      redirectParam!.startsWith('/') &&
-      !redirectParam!.startsWith('//') &&
-      !PUBLIC_PAGES.some((page) => redirectParam === page || redirectParam!.startsWith(`${page}/`));
-    const targetPath = isSafeRedirect ? redirectParam! : '/';
-    const redirectRes = NextResponse.redirect(new URL(targetPath, request.url));
+  if (isAuthenticated && isAuthPage) {
+    // Authenticated user attempting to access login/signup -> Redirect cleanly to home page
+    const redirectRes = NextResponse.redirect(new URL('/', request.url));
     redirectRes.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
     redirectRes.headers.set('Pragma', 'no-cache');
     redirectRes.headers.set('Expires', '0');
     return redirectRes;
   }
 
+  // Allow public landing (/) for unauthenticated guests while stripping any invalid/expired tokens
+  if (isPublicLanding && !isAuthenticated) {
+    const publicLandingRes = NextResponse.next();
+    if (cookieToken) {
+      publicLandingRes.cookies.delete(AUTH_COOKIE_NAME);
+      publicLandingRes.cookies.delete('agripulse_token');
+    }
+    return publicLandingRes;
+  }
+
   // Prevent browser caching/bfcache on all public authentication pages and strip invalid/expired tokens
-  if (isPublicPage) {
+  if (isAuthPage) {
     const publicRes = NextResponse.next();
     publicRes.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
     publicRes.headers.set('Pragma', 'no-cache');

@@ -1492,6 +1492,13 @@ export default function WeatherMcpTestPage() {
                     </div>
                   )}
                 </AnimatedContent>
+
+                {(parsed.forecast.length > 0 || parsed.detailCards.length > 0) && (
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-xs text-white/90 keep-white shadow-sm">
+                    <Sparkles size={13} className="text-sky-300 shrink-0" />
+                    <span>{wm.doubleClickToFlip}</span>
+                  </div>
+                )}
               </div>
 
               {/* Right Column: Big Temperature & Status Display */}
@@ -1559,7 +1566,8 @@ export default function WeatherMcpTestPage() {
                       >
                         <FlipCard
                           axis="y"
-                          flipOnClick
+                          flipOnClick={false}
+                          flipOnDoubleClick
                           draggable={false}
                           dragDistance={0}
                           tilt
@@ -1791,7 +1799,8 @@ export default function WeatherMcpTestPage() {
                       <div key={idx} className="w-[300px] sm:w-[320px] shrink-0">
                         <FlipCard
                           axis="y"
-                          flipOnClick
+                          flipOnClick={false}
+                          flipOnDoubleClick
                           draggable={false}
                           dragDistance={0}
                           tilt

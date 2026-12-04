@@ -9,7 +9,7 @@ import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
 import MotionFreeScrollCarousel from '@/components/reactbits/MotionFreeScrollCarousel';
 import AnimatedContent from '@/components/reactbits/AnimatedContent';
 import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
-import { fetchUserData, UserProfile } from '@/lib/clientUser';
+import { fetchUserData, isUserLoggedInClientSide, UserProfile } from '@/lib/clientUser';
 import {
   ArrowUpRightIcon,
   RefreshCwIcon,
@@ -274,12 +274,14 @@ export default function HourlyWeatherSection({
     setLoading(true);
     setError(null);
 
-    // 1. Resolve active location
+    // 1. Resolve active location (only query user profile when authenticated)
     let userProfile: UserProfile | null = null;
-    try {
-      const userRes = await fetchUserData();
-      userProfile = userRes?.user || null;
-    } catch { }
+    if (isUserLoggedInClientSide()) {
+      try {
+        const userRes = await fetchUserData();
+        userProfile = userRes?.user || null;
+      } catch { }
+    }
 
     const loc = resolveLocationPreference(userProfile);
     setLocationInfo(loc);

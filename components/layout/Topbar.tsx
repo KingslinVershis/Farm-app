@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import {
@@ -26,7 +26,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import { ThemeSwitch } from './ThemeSwitch';
 import { clearClientSessionStorage } from './AppShell';
-import { fetchUserData } from '@/lib/clientUser';
+import { fetchUserData, isUserLoggedInClientSide } from '@/lib/clientUser';
 import StaggeredMenu from '@/components/reactbits/StaggeredMenu';
 import MotionRevealText from '@/components/reactbits/MotionRevealText';
 import type { TopbarProps } from '@/types/components';
@@ -56,6 +56,22 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
   const tb = messages.topbar;
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+
+  const [isGuestPublicHome, setIsGuestPublicHome] = useState(false);
+
+  const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+  useIsomorphicLayoutEffect(() => {
+    const syncGuestState = () => {
+      setIsGuestPublicHome(pathname === '/' && !isUserLoggedInClientSide());
+    };
+    syncGuestState();
+    window.addEventListener('focus', syncGuestState);
+    window.addEventListener('storage', syncGuestState);
+    return () => {
+      window.removeEventListener('focus', syncGuestState);
+      window.removeEventListener('storage', syncGuestState);
+    };
+  }, [pathname]);
 
   // StaggeredMenu items for screensizes below 1024px
   const staggeredMenuItems = useMemo(
@@ -188,6 +204,11 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
     };
 
     try {
+      // Only fetch/hydrate user session when a client auth cookie is present
+      if (!isUserLoggedInClientSide()) {
+        return;
+      }
+
       // 1. Check localStorage first
       const stored = localStorage.getItem('farmhub_user') || localStorage.getItem('agripulse_user');
       if (stored) {
@@ -374,6 +395,43 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenMobileMenu }) => {
       : currentUser.email
         ? currentUser.email[0]?.toUpperCase()
         : 'U';
+
+  if (isGuestPublicHome) {
+    return (
+      <header className="w-full border-b border-slate-200/50 dark:border-white/10 bg-white/85 dark:bg-[#090f1b]/80 backdrop-blur-2xl sticky top-0 z-50 shadow-sm dark:shadow-[inset_0_-1px_0_rgba(255,255,255,0.08)]">
+        <div className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-3.5 flex items-center justify-end">
+          {/* Language & Theme Controls matching Login Page Topbar */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-black/60 p-1 shadow-sm dark:shadow-lg backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => setLocale('en')}
+                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+                  locale === 'en'
+                    ? 'bg-emerald-500 text-white keep-white font-black shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-white/70 dark:hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocale('ta')}
+                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
+                  locale === 'ta'
+                    ? 'bg-emerald-500 text-white keep-white font-black shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-white/70 dark:hover:text-white'
+                }`}
+              >
+                தமிழ்
+              </button>
+            </div>
+            <ThemeSwitch id="public-home-theme-switch" />
+          </div>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <>
