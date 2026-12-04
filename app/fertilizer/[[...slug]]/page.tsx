@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
-import { useRouter, usePathname, useParams } from 'next/navigation';
+import { useEffect, useRef } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
-import { message } from 'antd';
+import { App } from 'antd';
 import { useFertilizerContext } from '@/lib/fertilizer/FertilizerContext';
 import { SavedRecordsView } from '@/components/fertilizer/SavedRecordsView';
 import { StepNavigation } from '@/components/fertilizer/StepNavigation';
@@ -14,16 +14,15 @@ import { Step4ExecutiveSummary } from '@/components/fertilizer/Step4ExecutiveSum
 import { StickyDock } from '@/components/fertilizer/StickyDock';
 
 export default function FertilizerCatchAllPage() {
+  const { message } = App.useApp();
   const router = useRouter();
   const pathname = usePathname();
-  const params = useParams();
 
   const {
     step,
     setStep,
     pageView,
     setPageView,
-    openSavedRecords,
     cultivation,
     activePhaseIndex,
     setActivePhaseIndex,
@@ -43,7 +42,6 @@ export default function FertilizerCatchAllPage() {
     phaseCompletionMap,
     highestUnlockedPhaseIndex,
     allPhasesComplete,
-    handleCultivationSelect,
     handleCropSelect,
     handleConfigureCrop,
     handleRateChange,
@@ -83,8 +81,8 @@ export default function FertilizerCatchAllPage() {
     stepsList,
     savedPlans,
     activePlanId,
-    setActivePlanId,
     saveSuccessMessage,
+    saveErrorMessage,
     saveCurrentPlan,
     savePhaseProgress,
     loadPlanAndShowSummary,
@@ -151,20 +149,15 @@ export default function FertilizerCatchAllPage() {
 
     let targetStep: 1 | 2 | 3 | null = null;
     let urlPlanId: string | null = null;
-    let isCreate = false;
 
     if (newFormatMatch) {
       targetStep = parseInt(newFormatMatch[1], 10) as 1 | 2 | 3;
       urlPlanId = newFormatMatch[2] ? newFormatMatch[2].trim() : null;
-      isCreate = !urlPlanId;
     } else if (legacyFormatMatch) {
       targetStep = parseInt(legacyFormatMatch[2], 10) as 1 | 2 | 3;
       const part = legacyFormatMatch[1].trim();
-      if (part === 'create') {
-        isCreate = true;
-      } else {
+      if (part !== 'create') {
         urlPlanId = part;
-        isCreate = false;
       }
     }
 
@@ -322,11 +315,12 @@ export default function FertilizerCatchAllPage() {
       <div className="fixed inset-0 pointer-events-none z-0 gpu-accelerate" />
 
       {/* Main Responsive Application Shell */}
-      <div className="relative z-10 max-w-[1720px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7 pb-32">
-        {/* Floating Save Notification Toast */}
+      <div className="relative z-10 max-w-[1720px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7 pb-8">
+        {/* Floating Save Notification Toasts */}
         <AnimatePresence>
           {saveSuccessMessage && (
             <motion.div
+              key="save-success-toast"
               initial={{ opacity: 0, y: -20, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -20, scale: 0.95 }}
@@ -335,6 +329,20 @@ export default function FertilizerCatchAllPage() {
               <div className="rounded-xl glass-panel bg-emerald-500/20 border border-emerald-500/50 px-5 py-3 shadow-2xl flex items-center gap-3 text-emerald-200 text-sm font-bold backdrop-blur-sm">
                 <span className="text-xl">💾</span>
                 <span>{saveSuccessMessage}</span>
+              </div>
+            </motion.div>
+          )}
+          {saveErrorMessage && (
+            <motion.div
+              key="save-error-toast"
+              initial={{ opacity: 0, y: -20, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -20, scale: 0.95 }}
+              className="fixed top-6 right-6 z-50 max-w-md"
+            >
+              <div className="rounded-xl glass-panel bg-rose-500/20 border border-rose-500/50 px-5 py-3 shadow-2xl flex items-center gap-3 text-rose-100 text-sm font-bold backdrop-blur-sm">
+                <span className="text-xl">⚠️</span>
+                <span>{saveErrorMessage}</span>
               </div>
             </motion.div>
           )}
@@ -545,6 +553,8 @@ export default function FertilizerCatchAllPage() {
                     getTaskMeta={getTaskMeta}
                     savedPlans={savedPlans}
                     activePlanId={activePlanId}
+                    phaseCompletionMap={phaseCompletionMap}
+                    highestUnlockedPhaseIndex={highestUnlockedPhaseIndex}
                     onLoadPlan={handleSelectPlanSummary}
                     onEditPhase={(phaseIdx: number) => {
                       setActivePhaseIndex(phaseIdx);

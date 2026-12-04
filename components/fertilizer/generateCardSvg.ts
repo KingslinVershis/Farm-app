@@ -4,8 +4,7 @@ import { formatCurrency as fmt } from '@/lib/fertilizer/calc';
 export function generateCardSvgDataUrl(
   plan: SavedPlanRecord,
   index: number,
-  totalCount: number,
-  isTamil: boolean = false
+  totalCount: number
 ): string {
   const grainTask = plan.expenseMap?.phase_5?.grain_yield || plan.expenseMap?.phase_5?.bunch_sales;
   const strawTask = plan.expenseMap?.phase_5?.straw_yield;

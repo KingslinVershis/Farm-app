@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS users_table (
   address TEXT,
   phone_nun VARCHAR(50),
   phone_number VARCHAR(50),
-  avatar_url TEXT,
+  user_image TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS cultivation_plans (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW(),
   is_completed BOOLEAN DEFAULT FALSE,
-  cultivation JSONB,
+  cultivation TEXT DEFAULT 'paddy',
   user_details JSONB,
   expense_map JSONB,
   totals JSONB

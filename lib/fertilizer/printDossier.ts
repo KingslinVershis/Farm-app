@@ -151,12 +151,11 @@ export interface PrintDossierParams {
   expenseMap: Record<string, ExpenseEntry>;
   getPhaseMeta: (phase: PhaseGroup) => { month: string; name: string; daySpan: string };
   getTaskMeta: (task: ExpenseTask) => { name: string; dayRange: string; description: string; costEstimateHint: string };
-  isTamil?: boolean;
+  locale?: 'en' | 'ta';
 }
 
 export function buildDossierPrintHtml(params: PrintDossierParams): string {
   const {
-    activePlanId,
     userDetails,
     cultivation,
     totalCropDays,
@@ -475,10 +474,10 @@ export function buildSimplePhaseSummaryHtml(params: PrintDossierParams): string 
     currentPhases,
     phaseTotals,
     getPhaseMeta,
-    isTamil = false,
+    locale = 'en',
   } = params;
 
-  const dMsg = isTamil ? tamil.fertilizer.dossier : en.fertilizer.dossier;
+  const dMsg = locale === 'ta' ? tamil.fertilizer.dossier : en.fertilizer.dossier;
 
   const phaseRowsHtml = currentPhases
     .map((phase) => {
@@ -832,8 +831,8 @@ export function downloadSimplePhaseSummaryFile(params: PrintDossierParams): void
 export function downloadSimplePhaseSummaryCsv(params: PrintDossierParams): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  const { currentPhases, phaseTotals, grandTotal, revenueTotal, getPhaseMeta, userDetails, isTamil } = params;
-  const dMsg = isTamil ? tamil.fertilizer.dossier : en.fertilizer.dossier;
+  const { currentPhases, phaseTotals, grandTotal, revenueTotal, getPhaseMeta, userDetails, locale = 'en' } = params;
+  const dMsg = locale === 'ta' ? tamil.fertilizer.dossier : en.fertilizer.dossier;
   const headerCols = [dMsg.colPhase, dMsg.colDesc, dMsg.colDays, dMsg.colShare, dMsg.colTotalCsv];
 
   const rows = [

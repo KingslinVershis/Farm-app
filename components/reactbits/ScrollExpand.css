@@ -91,16 +91,50 @@
 
 .scroll-expand__title {
   margin: 0;
-  padding: 0 6%;
+  padding: 0 4%;
   text-align: center;
   font-size: var(--se-title-size);
   font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   color: #fff;
   text-shadow: 0 4px 30px rgba(0, 0, 0, 0.85);
   pointer-events: none;
   will-change: opacity, transform;
+  max-width: min(88%, var(--se-video-width, 820px));
+  white-space: nowrap;
+}
+
+@media (max-width: 639px) {
+  .scroll-expand__frame {
+    clip-path: inset(25% 13% 25% 13% round 20px);
+  }
+  .scroll-expand__header-wrapper {
+    gap: 0.75rem;
+  }
+  .scroll-expand__title {
+    max-width: min(86%, var(--se-video-width, 280px));
+    font-size: var(--se-title-size, 1.125rem);
+    padding: 0 0.5rem;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .scroll-expand__frame {
+    clip-path: inset(24% 21% 24% 21% round 24px);
+  }
+  .scroll-expand__header-wrapper {
+    gap: 1rem;
+  }
+  .scroll-expand__title {
+    max-width: min(88%, var(--se-video-width, 460px));
+    font-size: var(--se-title-size, 1.75rem);
+    padding: 0 1rem;
+    white-space: nowrap;
+  }
 }
 
 .scroll-expand__tractor {

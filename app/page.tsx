@@ -1,9 +1,8 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { motion } from 'framer-motion';
 import {
   ArrowUpRightIcon,
   ChevronRightIcon,
@@ -17,6 +16,7 @@ import ScrollExpand from '@/components/reactbits/ScrollExpand';
 import HourlyWeatherSection from '@/components/weather/HourlyWeatherSection';
 import AnimatedContent from '@/components/reactbits/AnimatedContent';
 import DepthCard from '@/components/reactbits/DepthCard';
+import GooeyTabNav, { type GooeyNavItem } from '@/components/reactbits/GooeyTabNav';
 
 interface CultivationPlanSummary {
   id: string;
@@ -42,7 +42,6 @@ interface ReservoirSnapshot {
 
 export default function FarmLandingPage() {
   const { messages, locale } = useLanguage();
-  const isTamil = locale === 'ta';
   const t = messages.dashboard;
 
   const [savedPlans, setSavedPlans] = useState<CultivationPlanSummary[]>([
@@ -71,6 +70,21 @@ export default function FarmLandingPage() {
   ]);
 
   const [activeConsoleTab, setActiveConsoleTab] = useState<'plans' | 'reservoirs' | 'seeds' | 'advisory'>('plans');
+
+  const consoleTabItems = useMemo<GooeyNavItem[]>(
+    () => [
+      { key: 'plans', label: t.operationsConsole.activePlans },
+      { key: 'reservoirs', label: t.operationsConsole.damsHydrology },
+      { key: 'seeds', label: t.operationsConsole.seedIndex },
+      { key: 'advisory', label: t.operationsConsole.agronomicAdvisory },
+    ],
+    [t]
+  );
+
+  const activeConsoleIndex = useMemo(() => {
+    const idx = consoleTabItems.findIndex((item) => item.key === activeConsoleTab);
+    return idx >= 0 ? idx : 0;
+  }, [consoleTabItems, activeConsoleTab]);
 
   const [majorDams, setMajorDams] = useState<ReservoirSnapshot[]>([
     {
@@ -237,7 +251,7 @@ export default function FarmLandingPage() {
       .catch(() => { });
 
     // 2. Fetch reservoirs telemetry
-    fetch('/api/reservoirs')
+    fetch('/api/reservoirs', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (!mounted || !json || !json.reservoirs) return;
@@ -608,7 +622,7 @@ export default function FarmLandingPage() {
       </section>
 
       {/* 24-HOUR PRECISION WEATHER HORIZON (Village / City or Tenkasi District) */}
-      <HourlyWeatherSection isTamil={isTamil} />
+      <HourlyWeatherSection />
 
       {/* 7. 5-PHASE CULTIVATION WORKFLOW ARCHITECTURE: React Bits Scroll Stack */}
       <section id="lifecycle-scroll-stack" className="relative z-10 w-full py-16 sm:py-24 bg-surface/40 overflow-visible">
@@ -644,7 +658,6 @@ export default function FarmLandingPage() {
             fadeAmount={0.92}
             stackPosition={96}
             useWindowScroll={true}
-            isTamil={isTamil}
           />
         </div>
       </section>
@@ -662,14 +675,6 @@ export default function FarmLandingPage() {
               alt="Tractor animated icons created by Magnific - Flaticon"
               title="Tractor animated icons created by Magnific - Flaticon"
               className="w-20 h-20 sm:w-28 sm:h-28 lg:w-32 lg:h-32 object-contain drop-shadow-[0_8px_30px_rgba(0,0,0,0.7)] pointer-events-none select-none"
-            />
-          }
-          explosion={
-            <img
-              src="/icons/animated/explosion.gif"
-              alt="Explosion animated icons created by Magnific - Flaticon"
-              title="Explosion animated icons created by Magnific - Flaticon"
-              className="w-28 h-28 sm:w-36 sm:h-36 lg:w-44 lg:h-44 object-contain drop-shadow-[0_0_40px_rgba(253,143,1,0.9)] pointer-events-none select-none"
             />
           }
           scrollHint={t.whatWeOffer.scrollHint}
@@ -727,6 +732,7 @@ export default function FarmLandingPage() {
                     src={card.image}
                     alt={card.title}
                     fill
+                    unoptimized
                     sizes="(max-width: 768px) 50vw, (max-width: 1200px) 33vw, 16vw"
                     className="object-cover transition-transform duration-500 ease-out group-hover:scale-110"
                   />
@@ -786,49 +792,16 @@ export default function FarmLandingPage() {
               </h2>
             </div>
 
-            {/* Interactive Tab Selector Buttons */}
-            <div className="flex items-center gap-1.5 p-1 rounded-2xl glass-surface border border-border-light self-start sm:self-auto overflow-x-auto max-w-full">
-              <button
-                type="button"
-                onClick={() => setActiveConsoleTab('plans')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeConsoleTab === 'plans'
-                  ? 'bg-emerald-500 text-slate-950 shadow-md'
-                  : 'text-text-secondary hover:text-text-main'
-                  }`}
-              >
-                {t.operationsConsole.activePlans}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveConsoleTab('reservoirs')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeConsoleTab === 'reservoirs'
-                  ? 'bg-cyan-500 text-slate-950 shadow-md'
-                  : 'text-text-secondary hover:text-text-main'
-                  }`}
-              >
-                {t.operationsConsole.damsHydrology}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveConsoleTab('seeds')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeConsoleTab === 'seeds'
-                  ? 'bg-purple-600 text-white shadow-md'
-                  : 'text-text-secondary hover:text-text-main'
-                  }`}
-              >
-                {t.operationsConsole.seedIndex}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveConsoleTab('advisory')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeConsoleTab === 'advisory'
-                  ? 'bg-amber-500 text-slate-950 shadow-md'
-                  : 'text-text-secondary hover:text-text-main'
-                  }`}
-              >
-                {t.operationsConsole.agronomicAdvisory}
-              </button>
-            </div>
+            {/* Interactive Tab Selector with common GooeyTabNav */}
+            <GooeyTabNav
+              items={consoleTabItems}
+              activeIndex={activeConsoleIndex}
+              onChange={(_index, item) => {
+                if (item.key) {
+                  setActiveConsoleTab(item.key as 'plans' | 'reservoirs' | 'seeds' | 'advisory');
+                }
+              }}
+            />
           </AnimatedContent>
 
           {/* Tab Content 1: Active Plans */}
@@ -1047,6 +1020,7 @@ export default function FarmLandingPage() {
               src="https://res.cloudinary.com/chk0va7a/image/upload/v1795763633/pexels-mazhar-arslanoglu-706220627-38389252.jpg"
               alt="Agricultural Horizon"
               fill
+              unoptimized
               className="object-cover object-center"
               sizes="100vw"
             />

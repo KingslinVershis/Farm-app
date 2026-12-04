@@ -292,9 +292,16 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
               <Switch
                 size="small"
                 checked={entry.herbicideNotify !== false}
-                onChange={(checked) =>
-                  handleToggleNotify?.(task.id, 'Herbicide_notify', checked)
-                }
+                onChange={(checked) => {
+                  handleToggleNotify?.(task.id, 'Herbicide_notify', checked);
+                  if (checked) {
+                    message.success(
+                      t.step3.herbicideAlertActive
+                        ? `${t.step3.herbicideAlertActive} (3 ${t.step3.daysUnit || 'days'})`
+                        : 'Herbicide application alert active (3 days after transplanting)'
+                    );
+                  }
+                }}
               />
             </div>
           )}
@@ -323,7 +330,7 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
             </div>
           )}
         </div>
-        <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed line-clamp-2 max-w-xl">
+        <p className="text-xs text-slate-700 dark:text-slate-300 font-medium leading-relaxed max-w-xl whitespace-normal break-words">
           {meta.description}
         </p>
       </td>
@@ -463,8 +470,8 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
 
             return (
               <div className="grid grid-cols-2 gap-2 max-w-sm">
-                <div>
-                  <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
+                <div className="flex flex-col justify-end">
+                  <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
                     {qtyTooltipContent ? (
                       <Tooltip title={qtyTooltipContent} placement="top">
                         <span className="inline-flex items-center gap-1 cursor-help border-b border-dotted border-slate-400 dark:border-slate-500">
@@ -476,10 +483,10 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                         </span>
                       </Tooltip>
                     ) : (
-                      <>
+                      <span>
                         {qtyLabelText}
                         {requiredMark}
-                      </>
+                      </span>
                     )}
                   </label>
                   <Input
@@ -514,10 +521,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                     className="w-full rounded-lg text-xs font-bold text-text-main"
                   />
                 </div>
-                <div>
-                  <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                    {t.step3.tableHeaders.fertPrice || 'Price (₹)'}
-                    {requiredMark}
+                <div className="flex flex-col justify-end">
+                  <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                    <span>
+                      {t.step3.tableHeaders.fertPrice || 'Price (₹)'}
+                      {requiredMark}
+                    </span>
                   </label>
                   <Input
                     type="number"
@@ -539,10 +548,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                     className="w-full rounded-lg text-xs font-bold text-text-main"
                   />
                 </div>
-                <div>
-                  <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                    {t.step3.tableHeaders.labourCount || 'Workers'}
-                    {requiredMark}
+                <div className="flex flex-col justify-end">
+                  <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                    <span>
+                      {t.step3.tableHeaders.labourCount || 'Workers'}
+                      {requiredMark}
+                    </span>
                   </label>
                   <Input
                     type="number"
@@ -581,10 +592,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                     className="w-full rounded-lg text-xs font-bold text-text-main"
                   />
                 </div>
-                <div>
-                  <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                    {t.step3.tableHeaders.labourWage || 'Wage (₹)'}
-                    {requiredMark}
+                <div className="flex flex-col justify-end">
+                  <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                    <span>
+                      {t.step3.tableHeaders.labourWage || 'Wage (₹)'}
+                      {requiredMark}
+                    </span>
                   </label>
                   <Input
                     type="number"
@@ -623,9 +636,11 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                     className="w-full rounded-lg text-xs font-bold text-text-main"
                   />
                 </div>
-                <div>
-                  <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                    {t.step3.tableHeaders.snackCost}
+                <div className="flex flex-col justify-end">
+                  <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                    <span>
+                      {t.step3.tableHeaders.snackCost}
+                    </span>
                   </label>
                   <Input
                     type="number"
@@ -664,9 +679,11 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                     className="w-full rounded-lg text-xs font-bold text-text-main"
                   />
                 </div>
-                <div>
-                  <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                    {t.step3.tableHeaders.travelCost}
+                <div className="flex flex-col justify-end">
+                  <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                    <span>
+                      {t.step3.tableHeaders.travelCost}
+                    </span>
                   </label>
                   <Input
                     type="number"
@@ -742,10 +759,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
         ) : task.isGunnyBags ? (
           /* Day-Wise Gunny Bags (Count, Price) */
           <div className="grid grid-cols-2 gap-2 max-w-xs">
-            <div>
-              <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                {t.step3.tableHeaders.bagCount}
-                {requiredMark}
+            <div className="flex flex-col justify-end">
+              <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                <span>
+                  {t.step3.tableHeaders.bagCount}
+                  {requiredMark}
+                </span>
               </label>
               <Input
                 type="number"
@@ -767,10 +786,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                 className="w-full rounded-lg text-xs font-bold text-text-main"
               />
             </div>
-            <div>
-              <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                {t.step3.tableHeaders.bagPrice}
-                {requiredMark}
+            <div className="flex flex-col justify-end">
+              <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                <span>
+                  {t.step3.tableHeaders.bagPrice}
+                  {requiredMark}
+                </span>
               </label>
               <Input
                 type="number"
@@ -797,10 +818,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
         ) : task.isTransportLoading ? (
           /* Day-Wise Transport & Mandi Logistics */
           <div className="grid grid-cols-2 gap-2 max-w-sm">
-            <div>
-              <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                {t.step3.tableHeaders.transportBagCount}
-                {requiredMark}
+            <div className="flex flex-col justify-end">
+              <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                <span>
+                  {t.step3.tableHeaders.transportBagCount}
+                  {requiredMark}
+                </span>
               </label>
               <Input
                 type="number"
@@ -824,10 +847,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                 className="w-full rounded-lg text-xs font-bold text-text-main"
               />
             </div>
-            <div>
-              <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                {t.step3.tableHeaders.perBagLiftingCost}
-                {requiredMark}
+            <div className="flex flex-col justify-end">
+              <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                <span>
+                  {t.step3.tableHeaders.perBagLiftingCost}
+                  {requiredMark}
+                </span>
               </label>
               <Input
                 type="number"
@@ -918,10 +943,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                     : []),
                 ] as const
               ).map((field) => (
-                <div key={field.key}>
-                  <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                    {field.label}
-                    {field.required && requiredMark}
+                <div key={field.key} className="flex flex-col justify-end">
+                  <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                    <span>
+                      {field.label}
+                      {field.required && requiredMark}
+                    </span>
                   </label>
                   <Input
                     type="number"
@@ -949,10 +976,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
         ) : task.isLabour && !entry.isMachineMode ? (
           /* Labour Fields (Workers, Wage, Snacks, Travel) */
           <div className="grid grid-cols-2 gap-2 max-w-sm">
-            <div>
-              <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                {t.step3.tableHeaders.labourCount}
-                {requiredMark}
+            <div className="flex flex-col justify-end">
+              <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                <span>
+                  {t.step3.tableHeaders.labourCount}
+                  {requiredMark}
+                </span>
               </label>
               <Input
                 type="number"
@@ -972,10 +1001,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                 className="w-full rounded-lg text-xs font-bold text-text-main"
               />
             </div>
-            <div>
-              <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                {t.step3.tableHeaders.labourWage}
-                {requiredMark}
+            <div className="flex flex-col justify-end">
+              <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                <span>
+                  {t.step3.tableHeaders.labourWage}
+                  {requiredMark}
+                </span>
               </label>
               <Input
                 type="number"
@@ -996,9 +1027,11 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
               />
             </div>
             {task.hasSnacks && (
-              <div>
-                <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                  {t.step3.tableHeaders.snackCost}
+              <div className="flex flex-col justify-end">
+                <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.tableHeaders.snackCost}
+                  </span>
                 </label>
                 <Input
                   type="number"
@@ -1020,9 +1053,11 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
               </div>
             )}
             {task.hasTravel && (
-              <div>
-                <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                  {t.step3.tableHeaders.travelCost}
+              <div className="flex flex-col justify-end">
+                <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.tableHeaders.travelCost}
+                  </span>
                 </label>
                 <Input
                   type="number"
@@ -1061,10 +1096,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
               <span>⚡ {t.step3.recPaddyYield}</span>
             </button>
             <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                  {t.step3.tableHeaders.yieldKg || 'Total Yield (KG)'}
-                  {requiredMark}
+              <div className="flex flex-col justify-end">
+                <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.tableHeaders.yieldKg || 'Total Yield (KG)'}
+                    {requiredMark}
+                  </span>
                 </label>
                 <Input
                   type="number"
@@ -1086,10 +1123,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                   className="w-full rounded-lg text-xs font-bold text-emerald-400"
                 />
               </div>
-              <div>
-                <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                  {t.step3.tableHeaders.bagWeightKg || 'Bag Weight (KG)'}
-                  {requiredMark}
+              <div className="flex flex-col justify-end">
+                <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.tableHeaders.bagWeightKg || 'Bag Weight (KG)'}
+                    {requiredMark}
+                  </span>
                 </label>
                 <Input
                   type="number"
@@ -1107,10 +1146,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                   className="w-full rounded-lg text-xs font-bold text-text-main"
                 />
               </div>
-              <div>
-                <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                  {t.step3.tableHeaders.grainPrice || 'Price / Bag (₹)'}
-                  {requiredMark}
+              <div className="flex flex-col justify-end">
+                <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.tableHeaders.grainPrice || 'Price / Bag (₹)'}
+                    {requiredMark}
+                  </span>
                 </label>
                 <Input
                   type="number"
@@ -1128,9 +1169,11 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                   className="w-full rounded-lg text-xs font-bold text-text-main"
                 />
               </div>
-              <div>
-                <label className="text-[10px] text-cyan-400 block font-semibold mb-0.5">
-                  {t.step3.tableHeaders.bagCount || 'Total Bags (Est.)'}
+              <div className="flex flex-col justify-end">
+                <label className="text-[10px] text-cyan-400 font-semibold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.tableHeaders.bagCount || 'Total Bags (Est.)'}
+                  </span>
                 </label>
                 <Input
                   type="text"
@@ -1154,9 +1197,11 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
               <span>⚡ {t.step3.recStrawSacks}</span>
             </button>
             <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                  {t.step3.tableHeaders.strawSacks}
+              <div className="flex flex-col justify-end">
+                <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.tableHeaders.strawSacks}
+                  </span>
                 </label>
                 <Input
                   type="number"
@@ -1173,9 +1218,11 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                   className="w-full rounded-lg text-xs font-bold text-text-main"
                 />
               </div>
-              <div>
-                <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                  {t.step3.tableHeaders.strawPrice}
+              <div className="flex flex-col justify-end">
+                <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.tableHeaders.strawPrice}
+                  </span>
                 </label>
                 <Input
                   type="number"
@@ -1197,10 +1244,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
         ) : task.isMandiTrip ? (
           /* Mandi Trips */
           <div className="grid grid-cols-2 gap-2 max-w-xs">
-            <div>
-              <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                {t.step3.tableHeaders.mandiLoads}
-                {requiredMark}
+            <div className="flex flex-col justify-end">
+              <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                <span>
+                  {t.step3.tableHeaders.mandiLoads}
+                  {requiredMark}
+                </span>
               </label>
               <Input
                 type="number"
@@ -1217,10 +1266,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                 className="w-full rounded-lg text-xs font-bold text-text-main"
               />
             </div>
-            <div>
-              <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                {t.step3.tableHeaders.mandiRate}
-                {requiredMark}
+            <div className="flex flex-col justify-end">
+              <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                <span>
+                  {t.step3.tableHeaders.mandiRate}
+                  {requiredMark}
+                </span>
               </label>
               <Input
                 type="number"
@@ -1294,10 +1345,12 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
           /* Diesel / Petrol Cost with Optional Motor & Pump Repair Cost */
           entry.hasRepairCost ? (
             <div className="grid grid-cols-2 gap-2 max-w-sm bg-transparent">
-              <div>
-                <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                  {t.step3.fuelCost}
-                  {requiredMark}
+              <div className="flex flex-col justify-end">
+                <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.fuelCost}
+                    {requiredMark}
+                  </span>
                 </label>
                 <Input
                   type="number"
@@ -1310,9 +1363,11 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                   className="w-full rounded-lg text-xs font-bold text-text-main bg-transparent"
                 />
               </div>
-              <div>
-                <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                  {t.step3.repairCost}
+              <div className="flex flex-col justify-end">
+                <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.repairCost}
+                  </span>
                 </label>
                 <Input
                   type="number"
@@ -1332,9 +1387,11 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                   className="w-full rounded-lg text-xs font-bold text-text-main bg-transparent"
                 />
               </div>
-              <div>
-                <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                  {t.step3.mechanicPhone}
+              <div className="flex flex-col justify-end">
+                <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.mechanicPhone}
+                  </span>
                 </label>
                 <Input
                   type="tel"
@@ -1354,9 +1411,11 @@ export const TaskRowRenderer: React.FC<TaskRowRendererProps> = ({
                   className="w-full rounded-lg text-xs font-bold text-text-main bg-transparent"
                 />
               </div>
-              <div>
-                <label className="text-[11px] text-slate-700 dark:text-slate-300 block font-bold mb-0.5">
-                  {t.step3.mechanicName}
+              <div className="flex flex-col justify-end">
+                <label className="text-[11px] text-slate-700 dark:text-slate-300 font-bold mb-1 min-h-[30px] flex items-end leading-tight">
+                  <span>
+                    {t.step3.mechanicName}
+                  </span>
                 </label>
                 <Input
                   type="text"

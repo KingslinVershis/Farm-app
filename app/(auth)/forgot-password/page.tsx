@@ -17,17 +17,19 @@ import {
   RefreshCw,
   ShieldCheck,
 } from '@/components/icons/FlaticonIcons';
-import { message } from 'antd';
+import { App } from 'antd';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import CodeSlots, { type CodeSlotsStatus } from '@/components/auth/CodeSlots';
+import { verifyAuthenticatedRedirect } from '@/lib/clientUser';
 
 type RecoveryStep = 'email' | 'otp' | 'reset';
 
 function ForgotPasswordContent() {
+  const { message } = App.useApp();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { locale, messages } = useLanguage();
+  const { messages } = useLanguage();
   const { theme } = useTheme();
   const fp = messages.auth.forgotPasswordPage;
   const isDark = theme === 'dark';
@@ -50,6 +52,29 @@ function ForgotPasswordContent() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [emailPreviewUrl, setEmailPreviewUrl] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
+
+  // Guard: Verified logged-in users should not access forgot password
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const checkAndRedirect = () => {
+      verifyAuthenticatedRedirect(() => {
+        window.location.replace('/');
+      }, controller.signal);
+    };
+
+    checkAndRedirect();
+
+    const handlePageShow = () => {
+      checkAndRedirect();
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    return () => {
+      controller.abort();
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, []);
 
   // Auto-populate from URL query params (e.g. from verification email)
   useEffect(() => {
@@ -237,7 +262,10 @@ function ForgotPasswordContent() {
       const data = await res.json().catch(() => null);
 
       if (!res.ok || !data?.success) {
-        const err = data?.error || fp.errors.failedReset;
+        const err =
+          data?.code === 'SAME_AS_OLD_PASSWORD'
+            ? fp.errors.sameAsOldPassword || data?.error
+            : data?.error || fp.errors.failedReset;
         setErrorMsg(err);
         message.error(err);
         return;

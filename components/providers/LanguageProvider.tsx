@@ -39,7 +39,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   const isPublicRoute = () =>
     typeof window !== 'undefined' &&
-    ['/signin', '/signup', '/forgot-password'].some(
+    ['/signin', '/signup', '/forgot-password', '/copy-otp'].some(
       (route) => window.location.pathname === route || window.location.pathname.startsWith(`${route}/`)
     );
 

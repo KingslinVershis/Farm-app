@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion, type Variants } from 'framer-motion';
 import { ArrowRight, Eye, EyeOff, Lock, Mail, User } from '@/components/icons/FlaticonIcons';
 import { App } from 'antd';
@@ -10,6 +10,7 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { OtpVerificationModal } from '@/components/auth/OtpVerificationModal';
 import { LoginVideoLoader } from '@/components/auth/LoginVideoLoader';
 import type { CodeSlotsStatus } from '@/components/auth/CodeSlots';
+import { verifyAuthenticatedRedirect } from '@/lib/clientUser';
 
 const CAROUSEL_SLIDES = [
   {
@@ -65,9 +66,10 @@ interface AuthCardProps {
   initialMode: 'signin' | 'signup';
 }
 
-export function AuthCard({ initialMode }: AuthCardProps) {
+function AuthCardInner({ initialMode }: AuthCardProps) {
   const { message } = App.useApp();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { messages, locale } = useLanguage();
   const t = (messages as any).auth || {};
 
@@ -97,20 +99,27 @@ export function AuthCard({ initialMode }: AuthCardProps) {
 
   // Sign Up OTP Modal states
   const [signUpOtpOpen, setSignUpOtpOpen] = useState(false);
-  const [signUpOtpSeconds, setSignUpOtpSeconds] = useState(0);
   const [signUpOtpStatus, setSignUpOtpStatus] = useState<CodeSlotsStatus>('idle');
   const [signUpOtpLoading, setSignUpOtpLoading] = useState(false);
   const [signUpOtpResending, setSignUpOtpResending] = useState(false);
   const [signUpOtpError, setSignUpOtpError] = useState<string | null>(null);
   const [signUpOtpPreviewUrl, setSignUpOtpPreviewUrl] = useState<string | null>(null);
+  const [signUpAutoCode, setSignUpAutoCode] = useState('');
+  const [isAuthedUser, setIsAuthedUser] = useState(false);
 
+  // Auto-fill signup OTP from URL params (e.g. from "Auto-Fill & Activate Account" email link)
   useEffect(() => {
-    if (!signUpOtpOpen || signUpOtpSeconds <= 0) return;
-    const timer = setInterval(() => {
-      setSignUpOtpSeconds((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [signUpOtpOpen, signUpOtpSeconds]);
+    if (initialMode !== 'signup') return;
+    const paramEmail = searchParams.get('email')?.trim();
+    const paramCode = searchParams.get('code')?.replace(/\D/g, '').slice(0, 6);
+    if (paramEmail) setSignUpEmail(paramEmail);
+    if (paramCode && paramCode.length === 6) {
+      setSignUpAutoCode(paramCode);
+      setSignUpOtpError(null);
+      setSignUpOtpStatus('idle');
+      setSignUpOtpOpen(true);
+    }
+  }, [searchParams, initialMode]);
 
   // Carousel auto-advance
   useEffect(() => {
@@ -120,9 +129,47 @@ export function AuthCard({ initialMode }: AuthCardProps) {
     return () => clearInterval(timer);
   }, []);
 
+  // Guard: If user has a verified active session, redirect away from signin/signup
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const checkAndRedirect = () => {
+      verifyAuthenticatedRedirect(() => {
+        setIsAuthedUser(true);
+        setShowLoginLoader(false);
+        setSignInLoading(false);
+        window.location.replace('/');
+      }, controller.signal);
+    };
+
+    checkAndRedirect();
+
+    // Handle BFCache (when user navigates back/forward)
+    const handlePageShow = () => {
+      setShowLoginLoader(false);
+      setSignInLoading(false);
+      setSignUpLoading(false);
+      checkAndRedirect();
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    return () => {
+      controller.abort();
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, []);
+
   // Sync mode with browser back/forward history
   useEffect(() => {
+    const controller = new AbortController();
     const handlePopState = () => {
+      verifyAuthenticatedRedirect(() => {
+        setIsAuthedUser(true);
+        setShowLoginLoader(false);
+        setSignInLoading(false);
+        window.location.replace('/');
+      }, controller.signal);
+
       const path = window.location.pathname;
       if (path.includes('signup')) {
         setDirection(1);
@@ -133,7 +180,10 @@ export function AuthCard({ initialMode }: AuthCardProps) {
       }
     };
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    return () => {
+      controller.abort();
+      window.removeEventListener('popstate', handlePopState);
+    };
   }, []);
 
   const switchMode = (targetMode: 'signin' | 'signup') => {
@@ -151,7 +201,7 @@ export function AuthCard({ initialMode }: AuthCardProps) {
   const handleSignIn = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!signInEmail.trim()) {
-      setSignInError(t.enterEmailOrPhone || 'Please enter your email or mobile number');
+      setSignInError(t.enterValidEmail || 'Please enter a valid email address');
       return;
     }
     if (!signInPassword) {
@@ -160,13 +210,23 @@ export function AuthCard({ initialMode }: AuthCardProps) {
     }
 
     const startTime = Date.now();
-    const LOADER_DURATION_MS = 3500; // Display loader for 3.5 seconds (within 3 to 5 seconds)
+    const LOADER_DURATION_MS = 3500; // Minimum loader duration (3.5s); extends automatically if API takes longer
+    const redirectUrl =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('redirect') || '/'
+        : '/';
 
     try {
       setSignInLoading(true);
       setSignInError('');
-      // Show full-screen video loader immediately on click
+      // Show full-screen video loader immediately on click (covers full API trigger + redirect time)
       setShowLoginLoader(true);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('farm-login-loader-state', { detail: { active: true } })
+        );
+      }
+      router.prefetch(redirectUrl);
 
       const res = await fetch('/api/signin', {
         method: 'POST',
@@ -196,7 +256,7 @@ export function AuthCard({ initialMode }: AuthCardProps) {
         return;
       }
 
-      // API success: save session and redirect to destination/home page after 3.5-second loader
+      // API success: save session and navigate while keeping LoginVideoLoader mounted until unload
       if (data?.token && typeof window !== 'undefined') {
         document.cookie = `farmhub_token=${data.token}; path=/; max-age=86400; SameSite=Lax`;
         document.cookie = `agripulse_token=${data.token}; path=/; max-age=86400; SameSite=Lax`;
@@ -209,12 +269,18 @@ export function AuthCard({ initialMode }: AuthCardProps) {
       const elapsed = Date.now() - startTime;
       const remaining = Math.max(0, LOADER_DURATION_MS - elapsed);
 
-      setTimeout(() => {
-        setSignInLoading(false);
-        const params = new URLSearchParams(window.location.search);
-        const redirectUrl = params.get('redirect') || '/';
-        window.location.href = redirectUrl;
-      }, remaining);
+      const navigateAfterLogin = () => {
+        if (typeof window !== 'undefined') {
+          // Keep LoginVideoLoader active continuously across window.location.replace so the login form never flashes back
+          window.location.replace(redirectUrl);
+        }
+      };
+
+      if (remaining > 0) {
+        setTimeout(navigateAfterLogin, remaining);
+      } else {
+        navigateAfterLogin();
+      }
     } catch (err: any) {
       const elapsed = Date.now() - startTime;
       const remaining = Math.max(0, LOADER_DURATION_MS - elapsed);
@@ -280,9 +346,9 @@ export function AuthCard({ initialMode }: AuthCardProps) {
       setSignUpLoading(false);
 
       if (data?.otpRequired) {
+        setSignUpAutoCode('');
         setSignUpOtpError(null);
         setSignUpOtpStatus('idle');
-        setSignUpOtpSeconds(data.expiresInSeconds || 300);
         setSignUpOtpPreviewUrl(data.previewUrl || null);
         setSignUpOtpOpen(true);
         message.success(t.otpSentToEmail || '6-digit verification code sent to your email!');
@@ -304,21 +370,30 @@ export function AuthCard({ initialMode }: AuthCardProps) {
     setSignUpOtpResending(true);
     setSignUpOtpError(null);
     try {
+      const cleanEmail = signUpEmail.trim().toLowerCase();
+      const hasFormFields = Boolean(fullName.trim() && signUpPassword);
       const res = await fetch('/api/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: fullName.trim(),
-          email: signUpEmail.trim().toLowerCase(),
-          password: signUpPassword,
-        }),
+        body: JSON.stringify(
+          hasFormFields
+            ? {
+                username: fullName.trim(),
+                email: cleanEmail,
+                password: signUpPassword,
+              }
+            : {
+                email: cleanEmail,
+                resend: true,
+              }
+        ),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
         setSignUpOtpError(data?.error || 'Failed to resend verification code.');
         return;
       }
-      setSignUpOtpSeconds(data.expiresInSeconds || 300);
+      setSignUpAutoCode('');
       setSignUpOtpPreviewUrl(data.previewUrl || null);
       message.success(t.newOtpSent || 'A new 6-digit verification code was sent!');
     } catch {
@@ -332,14 +407,17 @@ export function AuthCard({ initialMode }: AuthCardProps) {
     setSignUpOtpError(null);
     setSignUpOtpLoading(true);
     try {
+      const cleanEmail = signUpEmail.trim().toLowerCase();
+      const hasFormFields = Boolean(fullName.trim() && signUpPassword);
       const res = await fetch('/api/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          username: fullName.trim(),
-          email: signUpEmail.trim().toLowerCase(),
-          password: signUpPassword,
+          email: cleanEmail,
           otp: otpCode.trim(),
+          ...(hasFormFields
+            ? { username: fullName.trim(), password: signUpPassword }
+            : {}),
         }),
       });
       const data = await res.json().catch(() => null);
@@ -367,6 +445,10 @@ export function AuthCard({ initialMode }: AuthCardProps) {
       setSignUpOtpLoading(false);
     }
   };
+
+  if (isAuthedUser) {
+    return null;
+  }
 
   return (
     <motion.div
@@ -526,21 +608,18 @@ export function AuthCard({ initialMode }: AuthCardProps) {
                       htmlFor="signin-useremail"
                       className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-emerald-200/80 mb-1.5"
                     >
-                      {t.emailOrPhone || 'Email or Mobile Number'}
+                      {t.emailOrPhone || 'Email'}
                     </label>
                     <div className="relative">
                       <input
-                        type="text"
+                        type="email"
                         id="signin-useremail"
                         name="useremail"
-                        autoComplete="username"
+                        autoComplete="email"
                         required
                         value={signInEmail}
                         onChange={(e) => setSignInEmail(e.target.value)}
-                        placeholder={
-                          t.emailOrPhonePlaceholder ||
-                          'e.g. swaminathan@example.com or 9876543210'
-                        }
+                        placeholder={t.emailOrPhonePlaceholder || 'kingshlin@EXAMPLE.COM'}
                         className="w-full h-11 sm:h-12 rounded-xl bg-slate-50/90 dark:bg-black/60 border border-slate-200 dark:border-white/15 pl-10 pr-4 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition-all"
                       />
                       <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-emerald-300/60 pointer-events-none">
@@ -693,7 +772,7 @@ export function AuthCard({ initialMode }: AuthCardProps) {
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         required
-                        placeholder={t.fullNamePlaceholder || 'e.g. R. Subramanian'}
+                        placeholder={t.fullNamePlaceholder || 'e.g. kingshlin'}
                         className="w-full h-11 sm:h-12 rounded-xl bg-slate-50/90 dark:bg-black/60 border border-slate-200 dark:border-white/15 pl-10 pr-4 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition-all"
                       />
                       <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-emerald-300/60 pointer-events-none">
@@ -717,7 +796,7 @@ export function AuthCard({ initialMode }: AuthCardProps) {
                         value={signUpEmail}
                         onChange={(e) => setSignUpEmail(e.target.value)}
                         required
-                        placeholder={t.emailPlaceholder || 'e.g. farmer@example.com'}
+                        placeholder={t.emailPlaceholder || 'e.g. kingsvershis@example.com'}
                         className="w-full h-11 sm:h-12 rounded-xl bg-slate-50/90 dark:bg-black/60 border border-slate-200 dark:border-white/15 pl-10 pr-4 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition-all"
                       />
                       <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-emerald-300/60 pointer-events-none">
@@ -844,7 +923,9 @@ export function AuthCard({ initialMode }: AuthCardProps) {
         loading={signUpOtpLoading}
         resending={signUpOtpResending}
         errorMsg={signUpOtpError}
-        secondsLeft={signUpOtpSeconds}
+        secondsLeft={300}
+        showTimer={false}
+        initialCode={signUpAutoCode}
         status={signUpOtpStatus}
         onStatusChange={setSignUpOtpStatus}
         onVerify={handleVerifySignUpOtp}
@@ -853,7 +934,6 @@ export function AuthCard({ initialMode }: AuthCardProps) {
           setSignUpOtpOpen(false);
           setSignUpOtpError(null);
         }}
-        isTamil={locale === 'ta'}
         previewUrl={signUpOtpPreviewUrl}
       />
 
@@ -862,5 +942,13 @@ export function AuthCard({ initialMode }: AuthCardProps) {
         locale={locale}
       />
     </motion.div>
+  );
+}
+
+export function AuthCard({ initialMode }: AuthCardProps) {
+  return (
+    <Suspense fallback={null}>
+      <AuthCardInner initialMode={initialMode} />
+    </Suspense>
   );
 }

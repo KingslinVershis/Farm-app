@@ -1,23 +1,23 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   SproutIcon,
   SearchIcon,
   RefreshCwIcon,
-  ChevronRightIcon,
 } from '@/components/icons/Icons';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import type { TnauSeedResponse, TnauSeedItem } from '@/app/api/tnau-seeds/route';
-import { Input, Select, Modal, Tag } from 'antd';
+import { Input, Select, Modal } from 'antd';
 import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import PlanSummaryReflectiveCard from '@/components/reactbits/PlanSummaryReflectiveCard';
 import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
 import AnimatedContent from '@/components/reactbits/AnimatedContent';
+import GooeyTabNav from '@/components/reactbits/GooeyTabNav';
 
 export default function TnauSeedsPage() {
-  const { locale, messages } = useLanguage();
+  const { messages } = useLanguage();
   const s = messages.seedsPage;
   const { theme } = useTheme();
   const isDark = theme === 'dark';
@@ -35,7 +35,7 @@ export default function TnauSeedsPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/tnau-seeds');
+      const res = await fetch('/api/tnau-seeds', { cache: 'no-store' });
       if (!res.ok) {
         throw new Error(`Failed to fetch seed directory data (${res.status})`);
       }
@@ -197,15 +197,6 @@ export default function TnauSeedsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0 z-10">
-            <a
-              href="https://agritech.tnau.ac.in/input_source_tnau_seed.html"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-xl glass-surface px-3.5 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 border border-emerald-500/30 transition-all flex items-center gap-1.5"
-            >
-              <span>🌐</span>
-              <span>{s.govtSource}</span>
-            </a>
             <button
               type="button"
               onClick={fetchSeedData}
@@ -447,31 +438,40 @@ export default function TnauSeedsPage() {
           </div>
 
           {/* Category Pill Tabs */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
-            {[
-              { id: 'All', label: s.categories.all, icon: '🌾' },
-              { id: 'Vegetable Seeds', label: s.categories.vegetable, icon: '🥦' },
-              { id: 'Breeder Seeds (Vegetables)', label: s.categories.breeder, icon: '🔬' },
-              { id: 'Fruit Seeds', label: s.categories.fruit, icon: '🍎' },
-              { id: 'Flower & Tree Seeds', label: s.categories.flowerTree, icon: '🌸' },
-              { id: 'Medicinal Plant Seeds', label: s.categories.medicinal, icon: '🌿' },
-            ].map((cat) => {
-              const isSelected = selectedCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat.id)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${isSelected
-                    ? 'bg-emerald-500 text-white keep-white border-emerald-400 shadow-md font-black scale-[1.02]'
-                    : 'glass-surface text-text-secondary border-border-subtle hover:text-text-main hover:border-border-light'
-                    }`}
-                >
-                  <span>{cat.icon}</span>
-                  <span>{cat.label}</span>
-                </button>
-              );
-            })}
+          <div className="max-w-full">
+            <GooeyTabNav
+              items={[
+                { label: s.categories.all, icon: <span className="text-sm mr-1">🌾</span> },
+                { label: s.categories.vegetable, icon: <span className="text-sm mr-1">🥦</span> },
+                { label: s.categories.breeder, icon: <span className="text-sm mr-1">🔬</span> },
+                { label: s.categories.fruit, icon: <span className="text-sm mr-1">🍎</span> },
+                { label: s.categories.flowerTree, icon: <span className="text-sm mr-1">🌸</span> },
+                { label: s.categories.medicinal, icon: <span className="text-sm mr-1">🌿</span> },
+              ]}
+              activeIndex={Math.max(
+                0,
+                [
+                  'All',
+                  'Vegetable Seeds',
+                  'Breeder Seeds (Vegetables)',
+                  'Fruit Seeds',
+                  'Flower & Tree Seeds',
+                  'Medicinal Plant Seeds',
+                ].indexOf(selectedCategory)
+              )}
+              onChange={(idx) => {
+                const cats = [
+                  'All',
+                  'Vegetable Seeds',
+                  'Breeder Seeds (Vegetables)',
+                  'Fruit Seeds',
+                  'Flower & Tree Seeds',
+                  'Medicinal Plant Seeds',
+                ];
+                setSelectedCategory(cats[idx] || 'All');
+              }}
+              sticky={false}
+            />
           </div>
         </div>
 

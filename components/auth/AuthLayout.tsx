@@ -1,12 +1,11 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ThemeSwitch } from '@/components/layout/ThemeSwitch';
 import { useTheme } from '@/components/providers/ThemeProvider';
 import Galaxy from '@/components/reactbits/Galaxy';
+import { verifyAuthenticatedRedirect } from '@/lib/clientUser';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -16,8 +15,40 @@ export function AuthLayout({ children }: AuthLayoutProps) {
   const { locale, setLocale } = useLanguage();
   const { theme } = useTheme();
   const isLight = theme === 'light';
-  const logoSrc = '/images/logo.png';
   const [isLoggingIn, setIsLoggingIn] = React.useState(false);
+  const [isAuthedUser, setIsAuthedUser] = React.useState(false);
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+
+    const redirectIfAuthenticated = () => {
+      verifyAuthenticatedRedirect(() => {
+        setIsAuthedUser(true);
+        setIsLoggingIn(false);
+        window.location.replace('/');
+      }, controller.signal);
+    };
+
+    redirectIfAuthenticated();
+
+    const handlePageShow = () => {
+      setIsLoggingIn(false);
+      redirectIfAuthenticated();
+    };
+
+    const handlePopState = () => {
+      setIsLoggingIn(false);
+      redirectIfAuthenticated();
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      controller.abort();
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, []);
 
   React.useEffect(() => {
     const handleLoginState = (e: Event) => {
@@ -30,6 +61,10 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       window.removeEventListener('farm-login-loader-state', handleLoginState);
     };
   }, []);
+
+  if (isAuthedUser) {
+    return <div className="fixed inset-0 bg-slate-950 z-[9999]" />;
+  }
 
   return (
     <div className="relative min-h-screen w-full flex flex-col justify-between items-center bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white selection:bg-emerald-500 selection:text-slate-950 overflow-x-hidden transition-colors">
@@ -65,19 +100,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
 
       {/* 100% Width Edge-to-Edge Topbar */}
       <header className="w-full border-b border-slate-200/50 dark:border-white/10 bg-white/85 dark:bg-[#090f1b]/80 backdrop-blur-2xl sticky top-0 z-50 shadow-sm dark:shadow-[inset_0_-1px_0_rgba(255,255,255,0.08)]">
-        <div className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-3.5 flex items-center justify-between">
-          <Link href="/" className="flex items-center group py-0.5">
-            <Image
-              src={logoSrc}
-              alt="Logo"
-              width={220}
-              height={68}
-              unoptimized
-              priority
-              className="h-11 sm:h-12 md:h-14 w-auto object-contain group-hover:scale-105 transition-transform"
-            />
-          </Link>
-
+        <div className="w-full px-4 sm:px-8 lg:px-12 py-3 sm:py-3.5 flex items-center justify-end">
           {/* Language & Theme Controls */}
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="flex items-center rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-black/60 p-1 shadow-sm dark:shadow-lg backdrop-blur-md">

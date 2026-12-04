@@ -141,3 +141,71 @@ export async function verifyOtpCode(params: {
   return { valid: true };
 }
 
+let pendingSignupTableEnsured = false;
+
+async function ensurePendingSignupTable() {
+  if (pendingSignupTableEnsured) return;
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pending_signups (
+      email TEXT PRIMARY KEY,
+      username TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  pendingSignupTableEnsured = true;
+}
+
+export async function savePendingSignup(
+  email: string,
+  username: string,
+  passwordHash: string
+): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase();
+  await ensurePendingSignupTable();
+  await pool.query('DELETE FROM pending_signups WHERE expires_at < NOW()').catch(() => {});
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30-min window to complete signup/resend
+  await pool.query(
+    `INSERT INTO pending_signups (email, username, password_hash, expires_at, created_at)
+     VALUES ($1, $2, $3, $4, NOW())
+     ON CONFLICT (email)
+     DO UPDATE SET username = EXCLUDED.username,
+                   password_hash = EXCLUDED.password_hash,
+                   expires_at = EXCLUDED.expires_at,
+                   created_at = NOW()`,
+    [cleanEmail, username.trim(), passwordHash, expiresAt]
+  );
+}
+
+export async function getPendingSignup(email: string): Promise<{
+  username: string;
+  password_hash: string;
+} | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  await ensurePendingSignupTable();
+  const res = await pool.query(
+    `SELECT username, password_hash
+     FROM pending_signups
+     WHERE email = $1 AND expires_at > NOW()
+     LIMIT 1`,
+    [cleanEmail]
+  );
+  if (res.rows.length === 0) return null;
+  return {
+    username: res.rows[0].username,
+    password_hash: res.rows[0].password_hash,
+  };
+}
+
+export async function deletePendingSignup(email: string): Promise<void> {
+  try {
+    await ensurePendingSignupTable();
+    await pool.query('DELETE FROM pending_signups WHERE email = $1', [
+      email.trim().toLowerCase(),
+    ]);
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+

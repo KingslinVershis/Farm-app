@@ -123,6 +123,29 @@ const ScrollExpand: React.FC<ScrollExpandProps> = ({
     enabled,
   };
 
+  const getResponsiveStartDimensions = useCallback(() => {
+    const c = propsRef.current;
+    if (typeof window === 'undefined') {
+      return { startW: c.startWidth, startH: c.startHeight };
+    }
+    const width = window.innerWidth;
+    if (width < 640) {
+      // Mobile screens: wider starting frame so video and inside text look balanced and prominent
+      return {
+        startW: Math.max(c.startWidth, 74),
+        startH: Math.min(Math.max(c.startHeight, 46), 50),
+      };
+    }
+    if (width < 1024) {
+      // Tablets / small desktop screens
+      return {
+        startW: Math.max(c.startWidth, 58),
+        startH: Math.min(Math.max(c.startHeight, 48), 54),
+      };
+    }
+    return { startW: c.startWidth, startH: c.startHeight };
+  }, []);
+
   const applyProgress = useCallback((p: number) => {
     const frame = frameRef.current;
     const media = mediaRef.current;
@@ -131,8 +154,10 @@ const ScrollExpand: React.FC<ScrollExpandProps> = ({
 
     const e = smoothstep(0, 1, p);
 
-    const w = c.startWidth + (100 - c.startWidth) * e;
-    const h = c.startHeight + (100 - c.startHeight) * e;
+    const { startW, startH } = getResponsiveStartDimensions();
+
+    const w = startW + (100 - startW) * e;
+    const h = startH + (100 - startH) * e;
     const ix = Math.max(0, (100 - w) / 2);
     const iy = Math.max(0, (100 - h) / 2);
     const r = c.startRadius + (c.endRadius - c.startRadius) * e;
@@ -222,8 +247,26 @@ const ScrollExpand: React.FC<ScrollExpandProps> = ({
       stage.style.height = `${stageH}px`;
       track.style.height = `${stageH * (1 + Math.max(0, c.scrollDistance) + Math.max(0, c.holdDistance))}px`;
 
-      const w = root.clientWidth || stageH;
-      stage.style.setProperty('--se-title-size', `${clamp(w * 0.065, 22, 72)}px`);
+      const w = root.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : stageH);
+      const { startW } = getResponsiveStartDimensions();
+      const initialVideoW = (w * startW) / 100;
+
+      stage.style.setProperty('--se-video-width', `${Math.round(initialVideoW)}px`);
+
+      // Dynamically compute font size tailored so the title fits comfortably INSIDE the small screen video
+      let titleSize: number;
+      if (w < 640) {
+        // Mobile screens: size title cleanly to fit inside the initial video frame with ample padding
+        titleSize = clamp(initialVideoW * 0.066, 14, 20);
+      } else if (w < 1024) {
+        // Tablets / small desktop screens
+        titleSize = clamp(initialVideoW * 0.07, 20, 32);
+      } else {
+        // Desktop: preserve expansive cinematic scale
+        titleSize = clamp(w * 0.045, 30, 60);
+      }
+
+      stage.style.setProperty('--se-title-size', `${Math.round(titleSize)}px`);
     };
 
     const readProgress = () => {
@@ -372,7 +415,8 @@ const ScrollExpand: React.FC<ScrollExpandProps> = ({
         muted
         loop
         playsInline
-        preload="auto"
+        preload="metadata"
+        crossOrigin="anonymous"
         disablePictureInPicture
         disableRemotePlayback
         tabIndex={-1}

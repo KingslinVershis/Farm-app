@@ -165,6 +165,7 @@ export function DepthCard({
             src={image}
             alt={alt}
             fill
+            unoptimized
             className={`object-cover transition-transform duration-700 ease-out group-hover:scale-105 ${imageClassName}`}
             sizes="(max-width: 1024px) 100vw, 50vw"
             priority={false}
@@ -191,6 +192,7 @@ export function DepthCard({
               src={layer.image}
               alt={`${alt} layer ${index + 1}`}
               fill
+              unoptimized
               className="object-cover"
               sizes="(max-width: 1024px) 100vw, 50vw"
             />

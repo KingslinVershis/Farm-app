@@ -1,21 +1,19 @@
 'use client';
 
 import React, { useRef, useEffect } from 'react';
-import { Select, Input, FloatButton, type InputRef } from 'antd';
+import { Select, Input, type InputRef } from 'antd';
 import type { useLocationSelector } from '@/lib/hooks/useLocationSelector';
 import { MapPin, Search, Compass, X } from '@/components/icons/FlaticonIcons';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 
 interface LocationSelectorFieldsProps {
   location: ReturnType<typeof useLocationSelector>;
-  isTamil?: boolean;
   disabled?: boolean;
   hideSearch?: boolean;
 }
 
 export const LocationSelectorFields: React.FC<LocationSelectorFieldsProps> = ({
   location,
-  isTamil: propIsTamil,
   disabled = false,
   hideSearch = false,
 }) => {
@@ -50,16 +48,6 @@ export const LocationSelectorFields: React.FC<LocationSelectorFieldsProps> = ({
         block: 'center',
       });
       manualPlaceInputRef.current?.focus();
-    }, 150);
-  };
-
-  const handleFocusSearchInput = () => {
-    (searchInputRef.current?.input || searchInputRef.current?.nativeElement)?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center',
-    });
-    setTimeout(() => {
-      searchInputRef.current?.focus();
     }, 150);
   };
 

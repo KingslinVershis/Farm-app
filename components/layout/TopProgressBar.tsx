@@ -13,12 +13,15 @@ export const TopProgressBar: React.FC = () => {
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const finishTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const safetyTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const progressValRef = useRef<number>(0);
+  const isFirstMount = useRef<boolean>(true);
 
   const startProgress = (origin?: { x: string; y: string }, destination?: string) => {
     if (finishTimeoutRef.current) clearTimeout(finishTimeoutRef.current);
     if (safetyTimeoutRef.current) clearTimeout(safetyTimeoutRef.current);
     if (timerRef.current) clearInterval(timerRef.current);
 
+    progressValRef.current = 15;
     setIsVisible(true);
     setProgress(15);
     emitNavStart({ origin, url: destination });
@@ -26,14 +29,14 @@ export const TopProgressBar: React.FC = () => {
 
     // Incrementally creep progress to show continuous loading activity
     timerRef.current = setInterval(() => {
-      setProgress((prev) => {
-        let nextVal = prev;
-        if (prev < 40) nextVal = prev + 12;
-        else if (prev < 75) nextVal = prev + 6;
-        else if (prev < 88) nextVal = prev + 2;
-        emitNavProgress(nextVal);
-        return nextVal;
-      });
+      let current = progressValRef.current;
+      if (current < 40) current += 12;
+      else if (current < 75) current += 6;
+      else if (current < 88) current += 2;
+      progressValRef.current = current;
+
+      setProgress(current);
+      emitNavProgress(current);
     }, 120);
 
     // Emergency failsafe timeout after 6s (safe recovery, never locks user out)
@@ -45,6 +48,7 @@ export const TopProgressBar: React.FC = () => {
   const finishProgress = () => {
     if (timerRef.current) clearInterval(timerRef.current);
     if (safetyTimeoutRef.current) clearTimeout(safetyTimeoutRef.current);
+    progressValRef.current = 100;
     setProgress(100);
     emitNavProgress(100);
     emitNavFinish();
@@ -52,11 +56,16 @@ export const TopProgressBar: React.FC = () => {
     finishTimeoutRef.current = setTimeout(() => {
       setIsVisible(false);
       setProgress(0);
+      progressValRef.current = 0;
     }, 250);
   };
 
-  // Complete progress whenever the route or search parameters change
+  // Complete progress whenever the route or search parameters change (skip initial mount)
   useEffect(() => {
+    if (isFirstMount.current) {
+      isFirstMount.current = false;
+      return;
+    }
     finishProgress();
   }, [pathname, searchParams]);
 

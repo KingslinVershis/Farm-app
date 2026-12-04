@@ -62,7 +62,6 @@ export const AlertTriangle = createFlaticonComponent('fi-rr-triangle-warning');
 export const Droplets = createFlaticonComponent('fi-rr-raindrops');
 export const Wind = createFlaticonComponent('fi-rr-wind');
 export const CloudRain = createFlaticonComponent('fi-rr-cloud-rain');
-export const ExternalLink = createFlaticonComponent('fi-rr-arrow-up-right-from-square');
 export const Sprout = createFlaticonComponent('fi-rr-seedling');
 export const Search = createFlaticonComponent('fi-rr-search');
 export const FileText = createFlaticonComponent('fi-rr-document');

@@ -24,18 +24,9 @@ export const StickyDock: React.FC<StickyDockProps> = ({
   revenueTotal,
   netProfit,
   netProfitPerCent,
-  activePhaseIndex,
-  totalPhases,
-  viewMode,
-  savedPlansCount,
-  onBack,
-  onNextPhase,
-  onSavePlan,
-  onViewSummary,
 }) => {
   const { messages } = useLanguage();
   const t = messages.fertilizer;
-  const isPhase5 = viewMode === 'all' || activePhaseIndex === totalPhases - 1;
 
   return (
     <div className="glass-dock fixed bottom-0 left-0 right-0 z-30 px-3 sm:px-8 py-2.5 sm:py-3.5 shadow-2xl">

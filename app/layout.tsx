@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import dynamic from 'next/dynamic';
 import '@flaticon/flaticon-uicons/css/regular/rounded.css';
 import './globals.css';
 import { AppShell } from '@/components/layout/AppShell';
@@ -7,11 +8,21 @@ import { TopProgressBar } from '@/components/layout/TopProgressBar';
 import { CurtainsIris } from '@/components/reactbits/CurtainsIris';
 import { LanguageProvider } from '@/components/providers/LanguageProvider';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
-import { Agentation } from "agentation";
+
+const DevAgentation =
+  process.env.NODE_ENV === 'development'
+    ? dynamic(() => import('agentation').then((mod) => mod.Agentation))
+    : null;
 
 import { AntdRegistry } from '@ant-design/nextjs-registry';
 import { App as AntdApp } from 'antd';
 import { AntdStaticBridge } from '@/components/providers/AntdStaticBridge';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
 
 export const metadata: Metadata = {
   title: 'Precision Farm Management OS',
@@ -53,7 +64,7 @@ export default function RootLayout({
                 <CurtainsIris />
               </Suspense>
               <LanguageProvider>
-                <Agentation />
+                {DevAgentation && <DevAgentation />}
                 <AppShell>{children}</AppShell>
               </LanguageProvider>
             </AntdApp>

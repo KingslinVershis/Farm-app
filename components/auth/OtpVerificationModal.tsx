@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal } from 'antd';
 import { Clock, RefreshCw, ShieldCheck, AlertCircle } from '@/components/icons/FlaticonIcons';
 import CodeSlots, { type CodeSlotsStatus } from '@/components/auth/CodeSlots';
@@ -17,12 +17,13 @@ export interface OtpVerificationModalProps {
   resending?: boolean;
   errorMsg?: string | null;
   secondsLeft: number;
+  showTimer?: boolean;
+  initialCode?: string;
   status: CodeSlotsStatus;
   onStatusChange: (nextStatus: CodeSlotsStatus) => void;
   onVerify: (code: string) => void | Promise<void>;
   onResend: () => void | Promise<void>;
   onCancel: () => void;
-  isTamil?: boolean;
   previewUrl?: string | null;
 }
 
@@ -36,34 +37,19 @@ export function OtpVerificationModal({
   resending = false,
   errorMsg,
   secondsLeft,
+  showTimer = true,
+  initialCode = '',
   status,
   onStatusChange,
   onVerify,
   onResend,
   onCancel,
-  isTamil: propIsTamil,
   previewUrl,
 }: OtpVerificationModalProps) {
   const { theme } = useTheme();
   const { messages } = useLanguage();
   const m = messages.auth.otpModal;
   const isDark = theme === 'dark';
-  const [code, setCode] = useState('');
-
-  // Reset code whenever modal freshly opens
-  useEffect(() => {
-    if (open) {
-      setCode('');
-      onStatusChange('idle');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  const formatTimer = (totalSec: number) => {
-    const mins = Math.floor(totalSec / 60);
-    const secs = totalSec % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
 
   return (
     <Modal
@@ -82,6 +68,83 @@ export function OtpVerificationModal({
         </div>
       }
     >
+      {open && (
+        <OtpVerificationModalContent
+          key={`${email}-${initialCode}`}
+          email={email}
+          subtitle={subtitle}
+          confirmLabel={confirmLabel}
+          loading={loading}
+          resending={resending}
+          errorMsg={errorMsg}
+          secondsLeft={secondsLeft}
+          showTimer={showTimer}
+          initialCode={initialCode}
+          status={status}
+          onStatusChange={onStatusChange}
+          onVerify={onVerify}
+          onResend={onResend}
+          onCancel={onCancel}
+          previewUrl={previewUrl}
+          isDark={isDark}
+          m={m}
+        />
+      )}
+    </Modal>
+  );
+}
+
+function OtpVerificationModalContent({
+  email,
+  subtitle,
+  confirmLabel,
+  loading,
+  resending,
+  errorMsg,
+  secondsLeft,
+  showTimer,
+  initialCode,
+  status,
+  onStatusChange,
+  onVerify,
+  onResend,
+  onCancel,
+  previewUrl,
+  isDark,
+  m,
+}: {
+  email: string;
+  subtitle: string;
+  confirmLabel: string;
+  loading: boolean;
+  resending: boolean;
+  errorMsg?: string | null;
+  secondsLeft: number;
+  showTimer: boolean;
+  initialCode: string;
+  status: CodeSlotsStatus;
+  onStatusChange: (nextStatus: CodeSlotsStatus) => void;
+  onVerify: (code: string) => void | Promise<void>;
+  onResend: () => void | Promise<void>;
+  onCancel: () => void;
+  previewUrl?: string | null;
+  isDark: boolean;
+  m: any;
+}) {
+  const [code, setCode] = useState(initialCode || '');
+
+  useEffect(() => {
+    onStatusChange('idle');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const formatTimer = (totalSec: number) => {
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+
+  return (
       <div className="space-y-4 pt-1">
         <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 m-0 leading-relaxed">
           {subtitle}
@@ -98,20 +161,22 @@ export function OtpVerificationModal({
             </span>
           </div>
 
-          <span
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono font-black text-xs border ${
-              secondsLeft > 60
-                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                : secondsLeft > 0
-                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
-            }`}
-          >
-            <Clock size={13} />
-            <span>
-              {secondsLeft > 0 ? formatTimer(secondsLeft) : m.expired}
+          {showTimer && (
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono font-black text-xs border ${
+                secondsLeft > 60
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                  : secondsLeft > 0
+                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                  : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+              }`}
+            >
+              <Clock size={13} />
+              <span>
+                {secondsLeft > 0 ? formatTimer(secondsLeft) : m.expired}
+              </span>
             </span>
-          </span>
+          )}
         </div>
 
         {/* Error Alert inside Modal */}
@@ -142,7 +207,7 @@ export function OtpVerificationModal({
               <span>
                 {resending
                   ? m.resending
-                  : secondsLeft > 0
+                  : showTimer && secondsLeft > 0
                   ? m.resendIn.replace('{sec}', String(secondsLeft))
                   : m.resendCode}
               </span>
@@ -208,7 +273,7 @@ export function OtpVerificationModal({
           </button>
           <button
             type="button"
-            disabled={loading || resending || secondsLeft <= 0 || code.length !== 6}
+            disabled={loading || resending || (showTimer && secondsLeft <= 0) || code.length !== 6}
             onClick={() => onVerify(code)}
             style={{ color: '#ffffff' }}
             className="keep-white flex-[1.5] h-11 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-white font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
@@ -217,7 +282,6 @@ export function OtpVerificationModal({
           </button>
         </div>
       </div>
-    </Modal>
   );
 }
 

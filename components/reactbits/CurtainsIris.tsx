@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useTheme } from '@/components/providers/ThemeProvider';
+import { usePathname, useSearchParams } from 'next/navigation';
 import MagicRings from './MagicRings';
 import {
   NAV_START_EVENT,
@@ -11,24 +10,14 @@ import {
   NavStartDetail,
 } from '@/lib/navigationEvents';
 
-export interface CurtainsIrisOrigin {
+interface CurtainsIrisOrigin {
   x: number | string;
   y: number | string;
 }
 
-export interface CurtainsOptions {
+interface CurtainsOptions {
   effect?: { type: string; origin?: CurtainsIrisOrigin };
   duration?: number;
-}
-
-/**
- * Helper matching Motion+ `iris()` API
- */
-export function iris(options?: { origin?: CurtainsIrisOrigin }) {
-  return {
-    type: 'iris' as const,
-    origin: options?.origin,
-  };
 }
 
 /**
@@ -40,29 +29,7 @@ export function iris(options?: { origin?: CurtainsIrisOrigin }) {
 export const CurtainsIris: React.FC = () => {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const router = useRouter();
-  const { theme } = useTheme();
-  const [activeTheme, setActiveTheme] = useState<'dark' | 'light'>(theme || 'dark');
   const [curtainProgress, setCurtainProgress] = useState<number>(0);
-
-  useEffect(() => {
-    const syncTheme = () => {
-      const dataTheme = document.documentElement.getAttribute('data-theme');
-      if (dataTheme === 'light' || dataTheme === 'dark') {
-        setActiveTheme(dataTheme);
-      } else {
-        setActiveTheme(theme === 'light' ? 'light' : 'dark');
-      }
-    };
-    syncTheme();
-
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme', 'class'],
-    });
-    return () => observer.disconnect();
-  }, [theme]);
 
   const curtainRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<'idle' | 'covering' | 'covered' | 'revealing'>('idle');
@@ -340,25 +307,5 @@ export const CurtainsIris: React.FC = () => {
     </div>
   );
 };
-
-export function useCurtains() {
-  const [isPending, setIsPending] = useState(false);
-  const triggerCurtains = useCallback(
-    async (callback: () => Promise<void> | void, options?: CurtainsOptions) => {
-      setIsPending(true);
-      try {
-        if (typeof window !== 'undefined' && (window as any).__triggerCurtainsIris) {
-          await (window as any).__triggerCurtainsIris(callback, options);
-        } else {
-          await callback();
-        }
-      } finally {
-        setIsPending(false);
-      }
-    },
-    []
-  );
-  return [triggerCurtains, isPending] as const;
-}
 
 export default CurtainsIris;

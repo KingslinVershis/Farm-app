@@ -27,11 +27,9 @@ import {
   Check,
   Phone,
   MapPin,
-  Home,
   Trash2,
   AlertTriangle,
   Camera,
-  Upload,
 } from '@/components/icons/FlaticonIcons';
 import { Input, Modal, App } from 'antd';
 import { OtpVerificationModal } from '@/components/auth/OtpVerificationModal';
@@ -39,6 +37,7 @@ import type { CodeSlotsStatus } from '@/components/auth/CodeSlots';
 import { clearClientSessionStorage } from '@/components/layout/AppShell';
 import HoldButton from '@/components/common/HoldButton';
 import { SettingsContactsSection } from '@/components/settings/SettingsContactsSection';
+import GooeyTabNav, { type GooeyNavItem } from '@/components/reactbits/GooeyTabNav';
 
 export type SettingsTab = 'user-profile' | 'security-password' | 'language-theme' | 'contacts';
 
@@ -54,7 +53,7 @@ interface UserProfile {
   district?: string;
   city?: string;
   address?: string;
-  avatar_url?: string;
+  user_image?: string;
   phone_nun?: string;
   phone_number?: string;
   createdAt?: string;
@@ -64,12 +63,23 @@ interface UserProfile {
 export default function SettingsPage() {
   const { message } = App.useApp();
   const { locale, setLocale, messages } = useLanguage();
-  const isTamil = locale === 'ta';
   const sp = messages.settingsPage;
   const { theme, setTheme } = useTheme();
 
-  // Active section tab: 'user-profile' | 'security-password' | 'language-theme'
+  // Active section tab: 'user-profile' | 'security-password' | 'language-theme' | 'contacts'
   const [activeTab, setActiveTab] = useState<SettingsTab>('user-profile');
+
+  const tabItems = useMemo<GooeyNavItem[]>(() => [
+    { key: 'user-profile', label: sp.tabUserProfile, icon: <User size={16} /> },
+    { key: 'security-password', label: sp.tabSecurity, icon: <Lock size={16} /> },
+    { key: 'language-theme', label: sp.tabLanguageTheme, icon: <Palette size={16} /> },
+    { key: 'contacts', label: sp.tabContacts, icon: <Phone size={16} /> },
+  ], [sp.tabUserProfile, sp.tabSecurity, sp.tabLanguageTheme, sp.tabContacts]);
+
+  const activeTabIndex = useMemo(() => {
+    const idx = tabItems.findIndex((t) => t.key === activeTab);
+    return idx >= 0 ? idx : 0;
+  }, [tabItems, activeTab]);
 
   // User Profile state from /api/user
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -80,10 +90,12 @@ export default function SettingsPage() {
   const [isEditingUsername, setIsEditingUsername] = useState<boolean>(false);
   const [phoneInput, setPhoneInput] = useState<string>('');
   const [addressInput, setAddressInput] = useState<string>('');
+  const [avatarInput, setAvatarInput] = useState<string>('');
   const [savingProfile, setSavingProfile] = useState<boolean>(false);
   const [profileFeedback, setProfileFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState<boolean>(false);
   const avatarFileInputRef = useRef<HTMLInputElement>(null);
+  const pendingUploadRef = useRef<{ publicId: string; url: string } | null>(null);
 
   // Location selector hook (shared with fertilizer step 1)
   const location = useLocationSelector({
@@ -217,6 +229,7 @@ export default function SettingsPage() {
         setUsernameInput(u.username || '');
         setPhoneInput(u.phone_nun || u.phone_number || '');
         setAddressInput(u.address || '');
+        setAvatarInput(u.user_image || '');
 
         if (u.state) {
           location.applyDynamicLocation(u.state, u.district || '', u.city || '');
@@ -233,7 +246,47 @@ export default function SettingsPage() {
     fetchUserProfile();
   }, []);
 
-  // Avatar upload logic via backend API /api/user/avatar
+  // Delete any unsaved pending Cloudinary image when user refreshes, closes tab, or navigates away
+  const cleanupPendingUpload = (useBeacon = false) => {
+    const pending = pendingUploadRef.current;
+    if (!pending) return;
+    pendingUploadRef.current = null;
+
+    if (useBeacon && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      try {
+        const blob = new Blob(
+          [JSON.stringify({ action: 'delete', publicId: pending.publicId, url: pending.url })],
+          { type: 'application/json' }
+        );
+        if (navigator.sendBeacon('/api/upload', blob)) {
+          return;
+        }
+      } catch {
+        // Fall through to keepalive fetch
+      }
+    }
+
+    if (typeof fetch !== 'undefined') {
+      fetch(`/api/upload?publicId=${encodeURIComponent(pending.publicId)}`, {
+        method: 'DELETE',
+        keepalive: true,
+      }).catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    const handlePageLeave = () => cleanupPendingUpload(true);
+    window.addEventListener('pagehide', handlePageLeave);
+    window.addEventListener('beforeunload', handlePageLeave);
+
+    return () => {
+      window.removeEventListener('pagehide', handlePageLeave);
+      window.removeEventListener('beforeunload', handlePageLeave);
+      cleanupPendingUpload(false);
+    };
+  }, []);
+
+  // Avatar upload logic via /api/upload (saved to DB only when user clicks Save User Details)
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -255,37 +308,26 @@ export default function SettingsPage() {
       const formData = new FormData();
       formData.append('file', file);
 
-      const res = await fetch('/api/user/avatar', {
+      const res = await fetch('/api/upload', {
         method: 'POST',
         body: formData,
       });
 
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.success) {
+      if (!res.ok || !data?.success || !data?.url || !data?.publicId) {
         throw new Error(data?.error || sp.messages.avatarFailed);
       }
 
-      const updatedAvatarUrl = data.avatar_url;
-      const updatedUser: UserProfile = {
-        ...(user || {
-          id: '',
-          username: '',
-          email: '',
-          role: 'Farmer',
-          isactive: true,
-        }),
-        avatar_url: updatedAvatarUrl,
+      // Remove previous unsaved upload if user selected another image before saving
+      cleanupPendingUpload(false);
+
+      pendingUploadRef.current = {
+        publicId: String(data.publicId),
+        url: String(data.url),
       };
+      setAvatarInput(String(data.url));
 
-      setUser(updatedUser);
-
-      try {
-        localStorage.setItem('farmhub_user', JSON.stringify(updatedUser));
-        window.dispatchEvent(new CustomEvent('farmhub_user_updated', { detail: updatedUser }));
-        invalidateUserDataCache();
-      } catch { }
-
-      message.success(sp.messages.avatarUpdated);
+      message.success(sp.messages.avatarReadyToSave || sp.messages.avatarUpdated);
     } catch (err: any) {
       console.error('[Settings] Avatar upload error:', err);
       message.error(err?.message || sp.messages.avatarFailed);
@@ -302,30 +344,45 @@ export default function SettingsPage() {
     setUploadingAvatar(true);
     const hideLoading = message.loading(sp.messages.removingAvatar, 0);
     try {
-      const res = await fetch('/api/user/avatar', { method: 'DELETE' });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.success) {
-        throw new Error(data?.error || 'Failed to remove avatar');
+      const pending = pendingUploadRef.current;
+      if (pending) {
+        pendingUploadRef.current = null;
+        const delRes = await fetch(`/api/upload?publicId=${encodeURIComponent(pending.publicId)}`, {
+          method: 'DELETE',
+        });
+        const delData = await delRes.json().catch(() => null);
+        if (!delRes.ok || !delData?.success) {
+          throw new Error(delData?.error || 'Failed to remove uploaded image');
+        }
       }
 
-      const updatedUser: UserProfile = {
-        ...(user || {
-          id: '',
-          username: '',
-          email: '',
-          role: 'Farmer',
-          isactive: true,
-        }),
-        avatar_url: '',
-      };
-      setUser(updatedUser);
+      if (user?.user_image) {
+        const res = await fetch('/api/user/avatar', { method: 'DELETE' });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success) {
+          throw new Error(data?.error || 'Failed to remove avatar');
+        }
 
-      try {
-        localStorage.setItem('farmhub_user', JSON.stringify(updatedUser));
-        window.dispatchEvent(new CustomEvent('farmhub_user_updated', { detail: updatedUser }));
-        invalidateUserDataCache();
-      } catch { }
+        const updatedUser: UserProfile = {
+          ...(user || {
+            id: '',
+            username: '',
+            email: '',
+            role: 'Farmer',
+            isactive: true,
+          }),
+          user_image: '',
+        };
+        setUser(updatedUser);
 
+        try {
+          localStorage.setItem('farmhub_user', JSON.stringify(updatedUser));
+          window.dispatchEvent(new CustomEvent('farmhub_user_updated', { detail: updatedUser }));
+          invalidateUserDataCache();
+        } catch { }
+      }
+
+      setAvatarInput('');
       message.success(sp.messages.avatarRemoved);
     } catch (err: any) {
       message.error(err?.message || 'Failed to remove avatar');
@@ -335,7 +392,7 @@ export default function SettingsPage() {
     }
   };
 
-  // 1. Check if User Details are dirty (Username, Phone Number differed from API values)
+  // 1. Check if User Details are dirty (Username, Phone Number, or Avatar differed from API values)
   const isUserDetailsDirty = useMemo(() => {
     if (!user) return false;
 
@@ -347,8 +404,12 @@ export default function SettingsPage() {
     const currentPhone = phoneInput.replace(/\D/g, '');
     if (currentPhone !== originalPhone) return true;
 
+    const originalAvatar = (user.user_image || '').trim();
+    const currentAvatar = avatarInput.trim();
+    if (currentAvatar !== originalAvatar) return true;
+
     return false;
-  }, [user, usernameInput, phoneInput]);
+  }, [user, usernameInput, phoneInput, avatarInput]);
 
   // 2. Check if Farm Location is dirty (State, District, City, Address differed from API values)
   const isLocationDirty = useMemo(() => {
@@ -421,6 +482,7 @@ export default function SettingsPage() {
       const payload = {
         username: usernameInput.trim(),
         phone_nun: cleanPhone.slice(0, 10),
+        user_image: avatarInput.trim(),
       };
 
       const res = await fetch('/api/user/profile', {
@@ -434,12 +496,16 @@ export default function SettingsPage() {
         throw new Error(data?.error || sp.messages.profileFailed);
       }
 
+      // Uploaded Cloudinary asset is now saved in DB; clear pending ref so refresh/unmount won't delete it
+      pendingUploadRef.current = null;
+
       const updatedUser: UserProfile = {
         ...user!,
         ...(data?.user || payload),
       };
 
       setUser(updatedUser);
+      setAvatarInput(updatedUser.user_image || '');
 
       try {
         localStorage.setItem('farmhub_user', JSON.stringify(updatedUser));
@@ -727,7 +793,7 @@ export default function SettingsPage() {
     if (!dateStr) return sp.profile.activeMember;
     try {
       const d = new Date(dateStr);
-      return d.toLocaleDateString(isTamil ? 'ta-IN' : 'en-US', {
+      return d.toLocaleDateString(locale === 'ta' ? 'ta-IN' : 'en-US', {
         year: 'numeric',
         month: 'long',
         day: 'numeric',
@@ -738,7 +804,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden">
+    <div className="relative min-h-screen w-full overflow-x-clip">
       {/* Background Photography Layer with Soft Vignette & Frosted Overlay */}
       <div
         className="fixed inset-0 pointer-events-none z-0 bg-cover bg-center bg-no-repeat transition-all duration-700 ease-in-out scale-105"
@@ -769,9 +835,9 @@ export default function SettingsPage() {
           {user && (
             <div className="flex items-center gap-3 p-3 rounded-2xl glass-surface border border-border-light shadow-md">
               <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 font-black flex items-center justify-center text-sm shadow-md ring-2 ring-emerald-400/30 overflow-hidden">
-                {user.avatar_url ? (
+                {user.user_image ? (
                   <img
-                    src={user.avatar_url}
+                    src={user.user_image}
                     alt={user.username || 'User Profile'}
                     className="w-full h-full object-cover rounded-2xl"
                   />
@@ -794,32 +860,16 @@ export default function SettingsPage() {
           )}
         </div>
 
-        {/* Navigation Tabs Bar with URL query synchronization (?user-profile, ?security-password, ?language-theme, ?contacts) */}
-        <div className="flex items-center gap-2.5 overflow-x-auto pb-1 scrollbar-thin">
-          {[
-            { id: 'user-profile' as SettingsTab, label: sp.tabUserProfile, icon: User },
-            { id: 'security-password' as SettingsTab, label: sp.tabSecurity, icon: Lock },
-            { id: 'language-theme' as SettingsTab, label: sp.tabLanguageTheme, icon: Palette },
-            { id: 'contacts' as SettingsTab, label: sp.tabContacts, icon: Phone },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => handleTabChange(tab.id)}
-                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap shadow-md ${isActive
-                  ? 'bg-gradient-to-r from-emerald-500 to-emerald-600 text-white keep-white shadow-emerald-500/30 scale-[1.02] border border-emerald-400/50'
-                  : 'glass-panel text-text-secondary hover:text-text-main hover:bg-surface/60 border border-border-light backdrop-blur-xl'
-                  }`}
-              >
-                <Icon size={17} className={isActive ? 'text-white keep-white' : 'text-emerald-400'} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Navigation Tabs Bar with common GooeyTabNav & URL query synchronization (?user-profile, ?security-password, ?language-theme, ?contacts) */}
+        <GooeyTabNav
+          items={tabItems}
+          activeIndex={activeTabIndex}
+          onChange={(_index, item) => {
+            if (item.key) {
+              handleTabChange(item.key as SettingsTab);
+            }
+          }}
+        />
 
         {/* SECTION 1: USER PROFILE & FARM LOCATION (Transparent Glass Card Design) */}
         {activeTab === 'user-profile' && (
@@ -847,10 +897,10 @@ export default function SettingsPage() {
                     title={sp.profile.changeAvatarTooltip}
                   >
                     <div className="w-full h-full rounded-full bg-slate-950/90 overflow-hidden flex items-center justify-center text-white text-2xl font-black relative">
-                      {user?.avatar_url ? (
+                      {avatarInput ? (
                         <img
-                          src={user.avatar_url}
-                          alt={user.username || 'User Profile'}
+                          src={avatarInput}
+                          alt={user?.username || 'User Profile'}
                           className="w-full h-full object-cover rounded-full"
                         />
                       ) : (
@@ -884,7 +934,7 @@ export default function SettingsPage() {
                   </button>
                 </div>
 
-                {user?.avatar_url && (
+                {avatarInput && (
                   <button
                     type="button"
                     onClick={handleRemoveAvatar}
@@ -1090,7 +1140,6 @@ export default function SettingsPage() {
                   {/* Farm Location (State, District, City/Village via common LocationSelectorFields) */}
                   <LocationSelectorFields
                     location={location}
-                    isTamil={isTamil}
                     disabled={savingProfile || loadingUser}
                   />
 
@@ -1455,10 +1504,10 @@ export default function SettingsPage() {
                     </div>
                     <div>
                       <h4 className="text-base font-black text-text-main m-0">
-                        {sp.preferences.englishLabel}
+                        English (Global)
                       </h4>
                       <span className="text-xs text-text-secondary font-medium">
-                        {sp.preferences.englishDesc}
+                        Direct English edition for Cauvery Delta and Tamil Nadu farmers
                       </span>
                     </div>
                   </div>
@@ -1484,10 +1533,10 @@ export default function SettingsPage() {
                     </div>
                     <div>
                       <h4 className="text-base font-black text-text-main m-0">
-                        {sp.preferences.tamilLabel}
+                        தமிழ் (Tamil)
                       </h4>
                       <span className="text-xs text-text-secondary font-medium">
-                        {sp.preferences.tamilDesc}
+                        காவிரி டெல்டா மற்றும் தமிழ்நாடு விவசாயிகளுக்கான நேரடி தமிழ் பதிப்பு
                       </span>
                     </div>
                   </div>
@@ -1522,7 +1571,6 @@ export default function SettingsPage() {
           setPassOtpOpen(false);
           setPassOtpError(null);
         }}
-        isTamil={isTamil}
         previewUrl={passOtpPreviewUrl}
       />
 

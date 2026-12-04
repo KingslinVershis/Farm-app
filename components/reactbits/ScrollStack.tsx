@@ -77,7 +77,6 @@ export interface ScrollStackProps {
   blur?: number;
   dim?: number;
   topOffset?: number;
-  isTamil?: boolean;
 }
 
 interface CardRenderProps {
@@ -85,7 +84,6 @@ interface CardRenderProps {
   index: number;
   accentColor: string;
   cardClassName?: string;
-  isTamil?: boolean;
 }
 
 function DefaultCardContent({
@@ -93,7 +91,6 @@ function DefaultCardContent({
   index,
   accentColor,
   cardClassName = '',
-  isTamil = false,
 }: CardRenderProps) {
   const { messages } = useLanguage();
   const stk = messages.dashboard.scrollStack;
@@ -171,6 +168,7 @@ function DefaultCardContent({
               src={item.image}
               alt={item.title}
               fill
+              unoptimized
               className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
               sizes="(max-width: 1024px) 100vw, 50vw"
               priority={index <= 1}
@@ -202,7 +200,6 @@ export default function ScrollStack({
   blur,
   dim,
   topOffset,
-  isTamil = false,
 }: ScrollStackProps) {
   // Normalize prop aliases
   const effectiveDistance = itemDistance;
@@ -423,7 +420,6 @@ export default function ScrollStack({
                   index={index}
                   accentColor={accentColor}
                   cardClassName={cardClassName}
-                  isTamil={isTamil}
                 />
               </AnimatedContent>
             </div>

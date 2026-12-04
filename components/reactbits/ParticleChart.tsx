@@ -13,7 +13,6 @@ import React, {
 } from "react";
 import "./ParticleChart.css";
 
-const FONT_SANS = "var(--font-sans, ui-sans-serif), ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif";
 const SHADE_FACTORS = [-0.2, -0.07, 0.05, 0.18, 0.52];
 
 const clamp = (val: number, min: number, max: number) => Math.min(max, Math.max(min, val));

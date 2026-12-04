@@ -1,9 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as cheerio from 'cheerio';
-import { TNAU_SEEDS_FALLBACK, type TnauSeedItem } from '@/lib/data/tnau-seeds-fallback';
 import { getServerAuthenticatedUser, clearAuthCookies } from '@/lib/serverAuth';
+import { fetchLiveWithRetry, loadLiveGovSnapshot, saveLiveGovSnapshot } from '@/lib/liveGovCache';
 
-export type { TnauSeedItem };
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+export const maxDuration = 30;
+
+export interface TnauSeedItem {
+  id: string;
+  category:
+    | 'Fruit Seeds'
+    | 'Vegetable Seeds'
+    | 'Breeder Seeds (Vegetables)'
+    | 'Flower & Tree Seeds'
+    | 'Medicinal Plant Seeds';
+  slNo: string | number;
+  particulars: string;
+  pricePerKg: number;
+  unit: string;
+  rawPriceText: string;
+}
 
 export interface TnauSeedResponse {
   success: boolean;
@@ -14,6 +31,7 @@ export interface TnauSeedResponse {
   lastUpdated: string;
   data: TnauSeedItem[];
   isFallback?: boolean;
+  error?: string;
 }
 
 const TNAU_URL = 'https://agritech.tnau.ac.in/input_source_tnau_seed.html';
@@ -56,23 +74,22 @@ export async function GET(request: NextRequest) {
 
   let items: TnauSeedItem[] = [];
   let isFallback = false;
+  let lastUpdated = new Date().toISOString();
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 9000); // 9 second timeout
-
-    const res = await fetch(TNAU_URL, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9',
+    const res = await fetchLiveWithRetry(
+      TNAU_URL,
+      {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
       },
-      next: { revalidate: 3600 }, // 1 hour Next.js cache
-    });
-
-    clearTimeout(timeout);
+      15000,
+      1
+    );
 
     if (!res.ok) {
       throw new Error(`Remote server responded with ${res.status}`);
@@ -196,14 +213,39 @@ export async function GET(request: NextRequest) {
     if (items.length === 0) {
       throw new Error('No table items parsed from external HTML.');
     }
+
+    await saveLiveGovSnapshot('tnau_seeds:all', items);
   } catch (err: any) {
-    console.warn('TNAU Seed live fetch failed, serving pre-indexed verified dataset:', err?.message);
-    items = TNAU_SEEDS_FALLBACK.map((s) => ({
-      ...s,
-      particulars: cleanText(s.particulars),
-      rawPriceText: cleanText(s.rawPriceText),
-    }));
-    isFallback = true;
+    console.warn('TNAU Seed live fetch failed, checking stored live DB snapshot:', err?.message);
+    const stored = await loadLiveGovSnapshot<TnauSeedItem[]>('tnau_seeds:all');
+    if (stored?.payload && Array.isArray(stored.payload) && stored.payload.length > 0) {
+      items = stored.payload.map((s) => ({
+        ...s,
+        particulars: cleanText(s.particulars),
+        rawPriceText: cleanText(s.rawPriceText),
+      }));
+      lastUpdated = stored.updatedAt.toISOString();
+      isFallback = true;
+    } else {
+      return NextResponse.json<TnauSeedResponse>(
+        {
+          success: false,
+          sourceUrl: TNAU_URL,
+          sourceTitle: 'TNAU Agritech Portal :: Input Source (Seeds - TNAU Sale)',
+          totalItems: 0,
+          categories: [],
+          lastUpdated: new Date().toISOString(),
+          data: [],
+          error: 'Live TNAU seed catalog server is temporarily unavailable. Please try again.',
+        },
+        {
+          status: 502,
+          headers: {
+            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          },
+        }
+      );
+    }
   }
 
   // Filter by category if requested
@@ -232,10 +274,15 @@ export async function GET(request: NextRequest) {
     sourceTitle: 'TNAU Agritech Portal :: Input Source (Seeds - TNAU Sale)',
     totalItems: filtered.length,
     categories: allCategories,
-    lastUpdated: new Date().toISOString(),
+    lastUpdated,
     data: filtered,
     isFallback,
   };
 
-  return NextResponse.json(response);
+  return NextResponse.json(response, {
+    headers: {
+      'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+      'X-Cache': isFallback ? 'DB-LIVE' : 'MISS',
+    },
+  });
 }

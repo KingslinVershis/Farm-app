@@ -126,20 +126,6 @@ export function areStep1DetailsValid(details: UserDetails): boolean {
   return hasName && hasPhone && hasLandSize && hasLocation && hasAddress;
 }
 
-const getStorageKey = (userId?: string | null): string => {
-  let resolvedId = userId;
-  if (!resolvedId && typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem('farmhub_user') || localStorage.getItem('agripulse_user');
-      if (stored) {
-        const u = JSON.parse(stored);
-        if (u?.id) resolvedId = String(u.id);
-      }
-    } catch (_) {}
-  }
-  return resolvedId ? `farm_app_saved_plans_${resolvedId}` : 'farm_app_saved_plans';
-};
-
 const sanitizePlanRecord = (p: any): SavedPlanRecord => {
   const userDetails = sanitizeUserDetails(p.userDetails);
   const landSize = userDetails.landSize || 100;
@@ -189,6 +175,7 @@ export function useFertilizerPlanner() {
   const [activePlanId, setActivePlanId] = useState<string | null>(null);
   const [step2Completed, setStep2Completed] = useState<boolean>(false);
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null);
+  const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
   const dirtyQtyTasksRef = useRef<Set<string>>(new Set());
 
   // ─── Reusable Common Task Updaters ──────────────────────────────────────────
@@ -256,95 +243,74 @@ export function useFertilizerPlanner() {
     });
   };
 
-  const updateSavedPlansStateAndStorage = (plans: SavedPlanRecord[]) => {
-    setSavedPlans(plans);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(getStorageKey(), JSON.stringify(plans));
-      } catch (e) {
-        console.error('Failed to save plans to localStorage', e);
-      }
-    }
-  };
-
   // ─── API Sync Helpers ───────────────────────────────────────────────────────
-  const syncPlanToApi = async (planPayload: any): Promise<SavedPlanRecord | null> => {
-    if (typeof window === 'undefined') return null;
+  const syncPlanToApi = async (
+    planPayload: any
+  ): Promise<{ data: SavedPlanRecord | null; error?: string }> => {
+    if (typeof window === 'undefined') {
+      return { data: null, error: 'Cannot save outside browser context.' };
+    }
     try {
       const res = await fetch('/api/user', {
         method: 'POST',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(planPayload),
       });
-      const json = await res.json();
-      if (json.success && json.data) {
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json?.data) {
         invalidateUserDataCache();
-        return sanitizePlanRecord(json.data);
+        return { data: sanitizePlanRecord(json.data) };
       }
-    } catch (e) {
+      const errMsg =
+        json?.error ||
+        (res.status === 401
+          ? 'Your session has expired. Please sign in again to save records.'
+          : `Failed to save record to server (HTTP ${res.status}).`);
+      console.warn('[FertilizerAPI] Could not sync plan to API:', errMsg);
+      return { data: null, error: errMsg };
+    } catch (e: any) {
       console.warn('[FertilizerAPI] Could not sync plan to API:', e);
+      return {
+        data: null,
+        error: e?.message || 'Network error while saving record to database.',
+      };
     }
-    return null;
   };
 
-  const deletePlanFromApi = async (planId: string) => {
-    if (typeof window === 'undefined') return;
+  const deletePlanFromApi = async (planId: string): Promise<boolean> => {
+    if (typeof window === 'undefined') return false;
     try {
-      await fetch(`/api/user?id=${encodeURIComponent(planId)}`, { method: 'DELETE' });
-      invalidateUserDataCache();
+      const res = await fetch(`/api/user?id=${encodeURIComponent(planId)}`, {
+        method: 'DELETE',
+        cache: 'no-store',
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        invalidateUserDataCache();
+        return true;
+      }
+      console.warn('[FertilizerAPI] Failed to delete plan from API:', json?.error || res.status);
+      return false;
     } catch (e) {
       console.warn('[FertilizerAPI] Could not delete plan from API:', e);
+      return false;
     }
   };
 
-  // Hydrate user-specific saved plans from /api/user (deduplicated) and user-scoped storage
+  // Hydrate user-specific saved plans exclusively from /api/user (database)
   useEffect(() => {
     let active = true;
 
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.removeItem('farm_app_saved_plans');
-      } catch (_) {}
-
-      try {
-        const key = getStorageKey();
-        const stored = localStorage.getItem(key);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setSavedPlans(parsed.map(sanitizePlanRecord));
-          }
-        }
-      } catch (_) {}
-    }
-
-    fetchUserData()
+    fetchUserData({ force: true })
       .then((json) => {
         if (!active || !json || !json.success) return;
         const plansList = json.plans || [];
         const sanitized: SavedPlanRecord[] = Array.isArray(plansList) ? plansList.map(sanitizePlanRecord) : [];
         setSavedPlans(sanitized);
-
-        if (json.user?.id && typeof window !== 'undefined') {
-          try {
-            localStorage.setItem(getStorageKey(json.user.id), JSON.stringify(sanitized));
-          } catch (_) {}
-        }
       })
       .catch((e) => {
         console.warn('[FertilizerAPI] Error fetching from /api/user:', e);
-        if (typeof window !== 'undefined') {
-          try {
-            const key = getStorageKey();
-            const stored = localStorage.getItem(key);
-            if (stored) {
-              const parsed = JSON.parse(stored);
-              if (Array.isArray(parsed)) {
-                setSavedPlans(parsed.map(sanitizePlanRecord));
-              }
-            }
-          } catch (_) {}
-        }
       });
 
     return () => {
@@ -954,53 +920,22 @@ export function useFertilizerPlanner() {
       },
     };
 
-    const savedRecord = await syncPlanToApi(payload);
-    let planId = activePlanId;
-
-    if (savedRecord) {
-      planId = savedRecord.id;
-      const updatedPlans = [
-        savedRecord,
-        ...savedPlans.filter((p) => p.id !== activePlanId && p.id !== savedRecord.id).map(sanitizePlanRecord),
-      ];
-      updateSavedPlansStateAndStorage(updatedPlans);
-      setActivePlanId(savedRecord.id);
-    } else if (redirectToRecords) {
-      const maxNumericId = savedPlans.reduce((max, p) => {
-        const num = parseInt(p.id, 10);
-        return !isNaN(num) && num > max ? num : max;
-      }, 0);
-      const fallbackId = activePlanId || String(maxNumericId + 1);
-      planId = fallbackId;
-      const nowFormatted = new Date().toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-      const existing = savedPlans.find((p) => p.id === activePlanId);
-      const fallbackRecord: SavedPlanRecord = {
-        id: fallbackId,
-        created_at: existing?.created_at || nowFormatted,
-        updated_at: nowFormatted,
-        isCompleted: Boolean(isCompleted),
-        cultivation: 'paddy',
-        userDetails: cleanUserDetails,
-        expenseMap: nestedExpenses,
-        totals: {
-          grandTotal: totals.grandTotal,
-          revenueTotal: totals.revenueTotal,
-          netProfit: totals.netProfit,
-        },
-      };
-      const updatedPlans = [
-        fallbackRecord,
-        ...savedPlans.filter((p) => p.id !== activePlanId).map(sanitizePlanRecord),
-      ];
-      updateSavedPlansStateAndStorage(updatedPlans);
-      setActivePlanId(fallbackId);
+    setSaveErrorMessage(null);
+    const { data: savedRecord, error: apiError } = await syncPlanToApi(payload);
+    if (!savedRecord) {
+      setSaveSuccessMessage(null);
+      setSaveErrorMessage(apiError || 'Failed to save cultivation record to database. Please try again.');
+      setTimeout(() => setSaveErrorMessage(null), 5000);
+      return null;
     }
+
+    const planId = savedRecord.id;
+    const updatedPlans = [
+      savedRecord,
+      ...savedPlans.filter((p) => p.id !== activePlanId && p.id !== savedRecord.id).map(sanitizePlanRecord),
+    ];
+    setSavedPlans(updatedPlans);
+    setActivePlanId(savedRecord.id);
 
     if (redirectToRecords) {
       const msg = isCompleted
@@ -1078,12 +1013,19 @@ export function useFertilizerPlanner() {
     if (e && typeof e.stopPropagation === 'function') {
       e.stopPropagation();
     }
+    const previousPlans = savedPlans;
     const updatedPlans = savedPlans.filter((p) => p.id !== planId);
-    updateSavedPlansStateAndStorage(updatedPlans);
+    setSavedPlans(updatedPlans);
     if (activePlanId === planId) {
       setActivePlanId(null);
     }
-    deletePlanFromApi(planId);
+    deletePlanFromApi(planId).then((ok) => {
+      if (!ok) {
+        setSavedPlans(previousPlans);
+        setSaveErrorMessage('Failed to delete record from database. Please refresh and try again.');
+        setTimeout(() => setSaveErrorMessage(null), 5000);
+      }
+    });
   };
 
   const createNewPlan = () => {
@@ -1206,6 +1148,7 @@ export function useFertilizerPlanner() {
     activePlanId,
     setActivePlanId,
     saveSuccessMessage,
+    saveErrorMessage,
     saveCurrentPlan,
     savePhaseProgress,
     loadPlanAndShowSummary,

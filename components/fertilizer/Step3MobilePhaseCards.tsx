@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Switch, Modal, App, Tooltip } from 'antd';
+import { Switch, Modal, App } from 'antd';
 import { AlertTriangle } from '@/components/icons/FlaticonIcons';
 import { ChevronLeftIcon, ChevronDownIcon } from '@/components/icons/Icons';
 import type { ExpenseEntry, ExpenseTask, PhaseGroup, UserDetails, CultivationType } from '@/lib/fertilizer/types';
@@ -11,7 +11,6 @@ import {
   computeRecommendedPesticideLitres,
   computeRecommendedFertilizerBagRange,
   computeRecommendedFertilizerMix,
-  computeDailyLabourCost,
 } from '@/lib/fertilizer/calc';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { isTaskEntryFilled } from '@/lib/fertilizer/useFertilizerPlanner';
@@ -146,7 +145,6 @@ export const Step3MobilePhaseCards: React.FC<Step3MobilePhaseCardsProps> = ({
   const router = useRouter();
   const { message } = App.useApp();
   const { messages, locale } = useLanguage();
-  const isTamil = locale === 'ta';
   const t = messages.fertilizer;
   const isPhase5 = activePhaseIndex === currentPhases.length - 1;
 
@@ -227,7 +225,7 @@ export const Step3MobilePhaseCards: React.FC<Step3MobilePhaseCardsProps> = ({
     );
     const missingLabel = missingTask ? getTaskMeta(missingTask).name : '';
     message.warning(
-      isTamil
+      locale === 'ta'
         ? `${pMeta.month} விவரங்களை முழுமையாக நிரப்பவும்${missingLabel ? `: ${missingLabel}` : ''}`
         : `Please fill values for all required tasks in ${pMeta.month} first${missingLabel ? ` (${missingLabel})` : ''}.`
     );

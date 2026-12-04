@@ -1,10 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { useTheme } from '@/components/providers/ThemeProvider';
 import { WeatherDayIcon } from '@/components/weather/WeatherIllustrations';
 import PlanSummaryReflectiveCard from '@/components/reactbits/PlanSummaryReflectiveCard';
 import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
@@ -13,15 +11,8 @@ import AnimatedContent from '@/components/reactbits/AnimatedContent';
 import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import { fetchUserData, UserProfile } from '@/lib/clientUser';
 import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
   ArrowUpRightIcon,
   RefreshCwIcon,
-  DropletsIcon,
-  WindIcon,
-  CloudSunIcon,
-  GaugeIcon,
-  ThermometerIcon,
   CheckCircleIcon,
 } from '@/components/icons/Icons';
 
@@ -44,7 +35,6 @@ export interface HourlyWeatherPoint {
 }
 
 export interface HourlyWeatherSectionProps {
-  isTamil?: boolean;
   className?: string;
 }
 
@@ -199,12 +189,10 @@ function resolveLocationPreference(user: UserProfile | null): {
 }
 
 export default function HourlyWeatherSection({
-  isTamil: propIsTamil,
   className = '',
 }: HourlyWeatherSectionProps) {
   const { messages, locale } = useLanguage();
   const wh = messages.weatherHourly;
-  const isTamil = propIsTamil ?? (locale === 'ta');
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [locationInfo, setLocationInfo] = useState<{
@@ -250,9 +238,6 @@ export default function HourlyWeatherSection({
 
   // State to track which card was clicked to dynamically update the top telemetry details
   const [selectedHourIndex, setSelectedHourIndex] = useState<number | null>(null);
-
-  const { theme } = useTheme();
-  const isDark = theme === 'dark';
 
   // Active point when an hour card is selected/clicked
   const activeHourPoint =
@@ -303,6 +288,7 @@ export default function HourlyWeatherSection({
       // 2. Fetch 24-hour weather data from /api/weather-mcp
       const res = await fetch('/api/weather-mcp', {
         method: 'POST',
+        cache: 'no-store',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
@@ -331,7 +317,7 @@ export default function HourlyWeatherSection({
         const openMeteoUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m,cloud_cover&hourly=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,surface_pressure,cloud_cover,wind_speed_10m,wind_direction_10m&timezone=auto&forecast_days=2`;
 
         const fallbackRes = await fetch(openMeteoUrl, {
-          headers: { 'User-Agent': 'FarmHubWeather/1.0' },
+          headers: { 'User-Agent': 'PrecisionFarmWeather/1.0' },
         });
         if (fallbackRes.ok) {
           rawData = await fallbackRes.json();
@@ -346,7 +332,12 @@ export default function HourlyWeatherSection({
       const hourly = rawData.hourly;
       const current = rawData.current || {};
       const now = new Date();
-      const currentIsoHourPrefix = now.toISOString().slice(0, 13); // e.g. "2026-11-23T14"
+      const pad2 = (n: number) => String(n).padStart(2, '0');
+      const localHourPrefix = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}T${pad2(now.getHours())}`;
+      const currentIsoHourPrefix =
+        typeof current.time === 'string' && current.time.length >= 13
+          ? current.time.slice(0, 13)
+          : localHourPrefix;
 
       // Find closest matching hour index, or default to current hour
       let startIndex = hourly.time.findIndex((t: string) => t.startsWith(currentIsoHourPrefix));
@@ -393,10 +384,11 @@ export default function HourlyWeatherSection({
           formattedTime = `${h12} ${ampm}`;
         }
 
-        const dateObj = new Date(datePart);
-        const formattedDate = dateObj.toLocaleDateString(isTamil ? 'ta-IN' : 'en-US', {
+        const dateObj = new Date(`${datePart}T12:00:00Z`);
+        const formattedDate = dateObj.toLocaleDateString(locale === 'ta' ? 'ta-IN' : 'en-US', {
           day: 'numeric',
           month: 'short',
+          timeZone: 'UTC',
         });
 
         points.push({
@@ -453,7 +445,7 @@ export default function HourlyWeatherSection({
     } finally {
       setLoading(false);
     }
-  }, [isTamil]);
+  }, [locale]);
 
   useEffect(() => {
     fetchHourlyForecast();

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   WavesIcon,
 } from '@/components/icons/Icons';
@@ -10,13 +10,14 @@ import type { ReservoirsResponse, ReservoirRecord } from '@/app/api/reservoirs/r
 import { DatePicker, Select, Modal, Table, Progress } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { SpotlightCard } from '@/components/reactbits/SpotlightCard';
 import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
 import ParticleChart from '@/components/reactbits/ParticleChart';
 import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import { ShinyText } from '@/components/reactbits/ShinyText';
 import AnimatedContent from '@/components/reactbits/AnimatedContent';
+import GooeyTabNav from '@/components/reactbits/GooeyTabNav';
 import { LayoutGrid, TableList, Eye } from '@/components/icons/FlaticonIcons';
 
 export default function ReservoirsPage() {
@@ -47,7 +48,7 @@ export default function ReservoirsPage() {
     setError(null);
     try {
       const url = date ? `/api/reservoirs?date=${date}` : '/api/reservoirs';
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) {
         throw new Error(`Failed to fetch reservoir data (${res.status})`);
       }
@@ -481,36 +482,15 @@ export default function ReservoirsPage() {
               {m.reservoirsCount}
             </div>
 
-            <div
-              role="group"
-              aria-label="Reservoirs View Mode"
-              className="inline-flex items-center p-1 rounded-xl glass-surface border border-border-light shadow-sm"
-            >
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  viewMode === 'cards'
-                    ? 'bg-cyan-500 text-slate-950 shadow-sm font-extrabold'
-                    : 'text-text-secondary hover:text-text-main'
-                }`}
-              >
-                <LayoutGrid size={13} />
-                <span>Cards</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  viewMode === 'table'
-                    ? 'bg-cyan-500 text-slate-950 shadow-sm font-extrabold'
-                    : 'text-text-secondary hover:text-text-main'
-                }`}
-              >
-                <TableList size={13} />
-                <span>Table</span>
-              </button>
-            </div>
+            <GooeyTabNav
+              items={[
+                { label: 'Cards', icon: <LayoutGrid size={13} /> },
+                { label: 'Table', icon: <TableList size={13} /> },
+              ]}
+              activeIndex={viewMode === 'cards' ? 0 : 1}
+              onChange={(idx) => setViewMode(idx === 0 ? 'cards' : 'table')}
+              sticky={false}
+            />
           </div>
         </motion.div>
 
@@ -908,48 +888,23 @@ export default function ReservoirsPage() {
               </div>
 
               {/* Interactive Chart Tabs */}
-              <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/10">
-                <button
-                  type="button"
-                  onClick={() => setChartTab('storage')}
-                  className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-center ${chartTab === 'storage'
-                    ? 'bg-cyan-500 text-slate-950 shadow-md font-extrabold'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-text-secondary dark:hover:text-text-main hover:bg-slate-200/60 dark:hover:bg-surface-glass'
-                    }`}
-                >
-                  📊 {m.tabStorage}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartTab('levels')}
-                  className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-center ${chartTab === 'levels'
-                    ? 'bg-cyan-500 text-slate-950 shadow-md font-extrabold'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-text-secondary dark:hover:text-text-main hover:bg-slate-200/60 dark:hover:bg-surface-glass'
-                    }`}
-                >
-                  📏 {m.tabWaterLevel}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartTab('flows')}
-                  className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-center ${chartTab === 'flows'
-                    ? 'bg-cyan-500 text-slate-950 shadow-md font-extrabold'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-text-secondary dark:hover:text-text-main hover:bg-slate-200/60 dark:hover:bg-surface-glass'
-                    }`}
-                >
-                  🌊 {m.tabFlowRate}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartTab('overview')}
-                  className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-center ${chartTab === 'overview'
-                    ? 'bg-cyan-500 text-slate-950 shadow-md font-extrabold'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-text-secondary dark:hover:text-text-main hover:bg-slate-200/60 dark:hover:bg-surface-glass'
-                    }`}
-                >
-                  🌐 {m.tabOverview}
-                </button>
-              </div>
+              <GooeyTabNav
+                items={[
+                  { key: 'storage', label: `📊 ${m.tabStorage}` },
+                  { key: 'levels', label: `📏 ${m.tabWaterLevel}` },
+                  { key: 'flows', label: `🌊 ${m.tabFlowRate}` },
+                  { key: 'overview', label: `🌐 ${m.tabOverview}` },
+                ]}
+                activeIndex={['storage', 'levels', 'flows', 'overview'].indexOf(chartTab)}
+                onChange={(_idx, item) => {
+                  if (item.key) {
+                    setChartTab(item.key as 'storage' | 'levels' | 'flows' | 'overview');
+                  }
+                }}
+                sticky={false}
+                size="sm"
+                containerClassName="w-full flex justify-center"
+              />
 
               {/* Animated Particle Chart Container */}
               <motion.div

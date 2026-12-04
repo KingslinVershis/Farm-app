@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
 
     // 1. Verify account exists
     const userRes = await pool.query(
-      'SELECT id, email FROM users_table WHERE LOWER(email) = $1 LIMIT 1',
+      'SELECT id, email, password FROM users_table WHERE LOWER(email) = $1 LIMIT 1',
       [cleanEmail]
     );
     if (userRes.rows.length === 0) {
@@ -100,6 +100,19 @@ export async function POST(request: NextRequest) {
       );
       return NextResponse.json(
         { success: false, error: 'Invalid 6-digit verification code. Please check and try again.' },
+        { status: 400 }
+      );
+    }
+
+    // 5b. Prevent reusing the current/old password as the new password (before consuming reset code)
+    const existingHash = userRes.rows[0].password;
+    if (existingHash && (await bcrypt.compare(newPassword, existingHash))) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'SAME_AS_OLD_PASSWORD',
+          error: "You can't use your old password as the new password. Please enter a different password.",
+        },
         { status: 400 }
       );
     }

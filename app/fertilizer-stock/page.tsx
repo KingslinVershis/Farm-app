@@ -1,14 +1,15 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Select, Table, Pagination } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { motion, AnimatePresence, useMotionValue, animate } from 'motion/react';
+import { motion, useMotionValue, animate } from 'motion/react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ShinyText } from '@/components/reactbits/ShinyText';
 import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
 import AnimatedContent from '@/components/reactbits/AnimatedContent';
+import GooeyTabNav from '@/components/reactbits/GooeyTabNav';
 import {
   Store,
   Boxes,
@@ -334,7 +335,6 @@ export default function FertilizerStockPage() {
   const [subdistrictSearching, setSubdistrictSearching] = useState<boolean>(false);
 
   const [dealers, setDealers] = useState<FertDealerRecord[]>([]);
-  const [availableFertilizers, setAvailableFertilizers] = useState<string[]>([]);
   const [shopSearchText, setShopSearchText] = useState<string>('');
   const [reportDate, setReportDate] = useState<string>('');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
@@ -497,7 +497,6 @@ export default function FertilizerStockPage() {
         const json: FertStockApiResponse = await res.json();
         if (!json.success) throw new Error(json.error || 'Failed to load dealer stock.');
         setDealers(json.dealers || []);
-        setAvailableFertilizers(json.availableFertilizers || []);
         if (json.reportDate) setReportDate(json.reportDate);
       } catch (err: any) {
         setError(err?.message || 'Unable to load dealer stock report.');
@@ -531,7 +530,6 @@ export default function FertilizerStockPage() {
     setSubdistrictSearching(false);
     setSubdistricts([]);
     setDealers([]);
-    setAvailableFertilizers([]);
     setShopSearchText('');
     setCardPage(1);
     fetchSubdistricts(districtId);
@@ -716,32 +714,15 @@ export default function FertilizerStockPage() {
 
         {/* Two-Tab Switcher: Fertilizer Shop | Fertilizer Price */}
         <div className="flex items-center justify-end w-full">
-          <div className="inline-flex items-center gap-2 p-1.5 rounded-2xl glass-panel border border-border-light shadow-md w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setActiveTab('shop')}
-              className={`px-4 sm:px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                activeTab === 'shop'
-                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white keep-white shadow-md font-extrabold'
-                  : 'text-text-secondary hover:text-text-main hover:bg-surface/60'
-              }`}
-            >
-              <Store size={16} />
-              <span>{fs.tabShop}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('price')}
-              className={`px-4 sm:px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                activeTab === 'price'
-                  ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white keep-white shadow-md font-extrabold'
-                  : 'text-text-secondary hover:text-text-main hover:bg-surface/60'
-              }`}
-            >
-              <Boxes size={16} />
-              <span>{fs.tabPrice}</span>
-            </button>
-          </div>
+          <GooeyTabNav
+            items={[
+              { label: fs.tabShop, icon: <Store size={16} /> },
+              { label: fs.tabPrice, icon: <Boxes size={16} /> },
+            ]}
+            activeIndex={activeTab === 'shop' ? 0 : 1}
+            onChange={(idx) => setActiveTab(idx === 0 ? 'shop' : 'price')}
+            sticky={false}
+          />
         </div>
 
         {activeTab === 'shop' ? (
@@ -908,32 +889,15 @@ export default function FertilizerStockPage() {
             </div>
 
             {/* View Mode Toggle: Cards / Table */}
-            <div className="flex items-center gap-1.5 p-1 rounded-xl glass-panel border border-border-light shadow-sm shrink-0 self-end sm:self-center">
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === 'cards'
-                    ? 'bg-emerald-500 text-slate-950 font-black shadow-md'
-                    : 'text-text-muted hover:text-text-main'
-                }`}
-              >
-                <LayoutGrid size={13} />
-                <span>{fs.cardsView}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === 'table'
-                    ? 'bg-emerald-500 text-slate-950 font-black shadow-md'
-                    : 'text-text-muted hover:text-text-main'
-                }`}
-              >
-                <TableList size={13} />
-                <span>{fs.tableView}</span>
-              </button>
-            </div>
+            <GooeyTabNav
+              items={[
+                { label: fs.cardsView, icon: <LayoutGrid size={13} /> },
+                { label: fs.tableView, icon: <TableList size={13} /> },
+              ]}
+              activeIndex={viewMode === 'cards' ? 0 : 1}
+              onChange={(idx) => setViewMode(idx === 0 ? 'cards' : 'table')}
+              sticky={false}
+            />
           </div>
         )}
 

@@ -26,36 +26,34 @@ const PURPOSE_COPY: Record<
     subheading: string;
     subjectPrefix: string;
     bodyText: (email: string) => string;
-    ignoreText: string;
+    ignoreText?: string;
   }
 > = {
   'forgot-password': {
     badge: 'ACCOUNT RECOVERY',
     heading: 'Reset Your Password',
     subheading: 'One-Time Security Verification',
-    subjectPrefix: 'FarmHub Password Reset Code',
+    subjectPrefix: 'Password Reset Code',
     bodyText: (email) =>
-      `We received a request to reset the password for your FarmHub account (<strong style="color:#34d399;">${email}</strong>). Enter this 6-digit verification code to continue:`,
-    ignoreText:
-      'If you did not request a password reset, you can safely ignore this email. Your password remains unchanged.',
+      `We received a request to reset the password for your account (<strong style="color:#34d399;">${email}</strong>). Enter this 6-digit verification code to continue:`,
   },
   signup: {
     badge: 'EMAIL VERIFICATION',
-    heading: 'Welcome to FarmHub',
+    heading: 'Welcome',
     subheading: 'Activate Your Farmer Account',
-    subjectPrefix: 'FarmHub Sign-Up Verification Code',
+    subjectPrefix: 'Sign-Up Verification Code',
     bodyText: (email) =>
-      `Thanks for registering <strong style="color:#34d399;">${email}</strong> on FarmHub. Enter the 6-digit code below to verify your email address and complete account creation:`,
+      `Thanks for registering <strong style="color:#34d399;">${email}</strong>. Enter the 6-digit code below to verify your email address and complete account creation:`,
     ignoreText:
-      'If you did not try to create a FarmHub account, no action is needed and you can safely ignore this email.',
+      'If you did not try to create an account, no action is needed and you can safely ignore this email.',
   },
   'change-password': {
     badge: 'SECURITY CONFIRMATION',
     heading: 'Confirm Password Change',
     subheading: 'Account Settings Verification',
-    subjectPrefix: 'FarmHub Password Change Code',
+    subjectPrefix: 'Password Change Code',
     bodyText: (email) =>
-      `A password update was requested for your FarmHub account (<strong style="color:#34d399;">${email}</strong>). Enter this 6-digit verification code in the confirmation popup to apply your new password:`,
+      `A password update was requested for your account (<strong style="color:#34d399;">${email}</strong>). Enter this 6-digit verification code in the confirmation popup to apply your new password:`,
     ignoreText:
       'If you did not initiate this password change, please review your account security immediately.',
   },
@@ -87,7 +85,7 @@ export async function sendVerificationOtpEmail({
     process.env.GMAIL_APP_PASSWORD ||
     '';
   const pass = host.includes('gmail.com') ? rawPass.replace(/\s+/g, '') : rawPass.trim();
-  const from = (process.env.SMTP_FROM || (user ? `FarmHub Support <${user}>` : '')).trim();
+  const from = (process.env.SMTP_FROM || (user ? `Precision Farm OS Support <${user}>` : '')).trim();
 
   const hasLiveCredentials = Boolean(user && pass);
 
@@ -120,7 +118,7 @@ export async function sendVerificationOtpEmail({
         secure: testAccount.smtp.secure,
         auth: { user: testAccount.user, pass: testAccount.pass },
       });
-      senderAddress = `FarmHub Support <${testAccount.user}>`;
+      senderAddress = `Precision Farm OS Support <${testAccount.user}>`;
       isTestTransport = true;
     }
 
@@ -135,7 +133,6 @@ export async function sendVerificationOtpEmail({
       (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined) ||
       'http://localhost:3000';
     const baseOrigin = resolvedOrigin.replace(/\/+$/, '');
-    const copyUrl = `${baseOrigin}/copy-otp?code=${encodeURIComponent(code)}`;
 
     const html = `
       <!DOCTYPE html>
@@ -160,7 +157,7 @@ export async function sendVerificationOtpEmail({
                         ${copy.heading}
                       </h1>
                       <p style="margin:0; font-size:13px; color:#94a3b8; font-weight:500;">
-                        FarmHub &bull; ${copy.subheading}
+                        ${copy.subheading}
                       </p>
                     </td>
                   </tr>
@@ -207,6 +204,19 @@ export async function sendVerificationOtpEmail({
                         </a>
                       </div>
                       `
+                          : purpose === 'signup'
+                          ? `
+                      <div style="margin-top:16px; border-top:1px solid rgba(255,255,255,0.08); padding-top:14px;">
+                        <a
+                          href="${baseOrigin}/signup?email=${encodeURIComponent(toEmail)}&code=${encodeURIComponent(code)}"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style="display:inline-block; padding:9px 18px; border-radius:10px; background:linear-gradient(90deg, #10b981, #06b6d4); color:#ffffff; font-size:12px; font-weight:800; text-decoration:none; letter-spacing:0.2px;"
+                        >
+                          Auto-Fill &amp; Activate Account &rarr;
+                        </a>
+                      </div>
+                      `
                           : ''
                       }
                     </td>
@@ -222,9 +232,13 @@ export async function sendVerificationOtpEmail({
                   </tr>
                 </table>
 
-                <p style="margin:0; font-size:12px; line-height:1.6; color:#94a3b8;">
+                ${
+                  copy.ignoreText
+                    ? `<p style="margin:0; font-size:12px; line-height:1.6; color:#94a3b8;">
                   ${copy.ignoreText}
-                </p>
+                </p>`
+                    : ''
+                }
               </td>
             </tr>
 
@@ -232,7 +246,7 @@ export async function sendVerificationOtpEmail({
             <tr>
               <td style="padding:16px 32px; background-color:#070d18; border-top:1px solid rgba(255,255,255,0.06); text-align:center;">
                 <p style="margin:0; font-size:11px; color:#64748b;">
-                  &copy; ${new Date().getFullYear()} FarmHub Precision Farming Network. All rights reserved.
+                  &copy; ${new Date().getFullYear()} Precision Farm Management OS. All rights reserved.
                 </p>
               </td>
             </tr>
@@ -244,13 +258,15 @@ export async function sendVerificationOtpEmail({
     const text = [
       `Hello ${displayName},`,
       '',
-      `Your FarmHub verification code is: ${code}`,
+      `Your verification code is: ${code}`,
       ...(purpose === 'forgot-password'
         ? [`Direct reset link: ${baseOrigin}/forgot-password?email=${encodeURIComponent(toEmail)}&code=${encodeURIComponent(code)}`]
+        : purpose === 'signup'
+        ? [`Direct activation link: ${baseOrigin}/signup?email=${encodeURIComponent(toEmail)}&code=${encodeURIComponent(code)}`]
         : []),
       '',
       'This code is valid for 5 minutes.',
-      copy.ignoreText,
+      ...(copy.ignoreText ? [copy.ignoreText] : []),
     ].join('\n');
 
     const info = await transporter.sendMail({
@@ -297,5 +313,170 @@ export async function sendPasswordResetEmail(
     code,
     purpose: 'forgot-password',
     appOrigin,
+  });
+}
+
+export interface HerbicideAlertPayload {
+  to: string;
+  farmerName?: string;
+  planTitle?: string;
+  transplantingDate?: string;
+  scheduledDate?: string;
+  language?: 'ta' | 'en';
+}
+
+/**
+ * Sends a stylized bilingual (Tamil & English) Herbicide Application Alert Email.
+ */
+export async function sendHerbicideAlertEmail({
+  to,
+  farmerName = 'Farmer',
+  planTitle = 'Paddy Cultivation Plan',
+  transplantingDate,
+  scheduledDate,
+  language = 'en',
+}: HerbicideAlertPayload) {
+  const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+  const port = Number(process.env.SMTP_PORT || 587);
+  const user = (
+    process.env.SMTP_USER ||
+    process.env.EMAIL_USER ||
+    process.env.GMAIL_USER ||
+    'kvking011@gmail.com'
+  ).trim();
+  const rawPass =
+    process.env.SMTP_PASS ||
+    process.env.EMAIL_PASS ||
+    process.env.GMAIL_PASS ||
+    process.env.GMAIL_APP_PASSWORD ||
+    'agoinqwgzmczerwy';
+  const pass = host.includes('gmail.com') ? rawPass.replace(/\s+/g, '') : rawPass.trim();
+  const from = (process.env.SMTP_FROM || (user ? `Precision Farm OS Support <${user}>` : '')).trim();
+
+  const transporter = nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: { user, pass },
+    tls: { rejectUnauthorized: false },
+  });
+
+  const isTa = language === 'ta';
+
+  const subject = isTa
+    ? `🌾 பண்ணை வழிகாட்டி: களைக்கொல்லி தெளிக்கும் நினைவூட்டல் (நட்ட 3வது நாள்)`
+    : `🌾 Field Alert: Herbicide Application Reminder (Day 3 After Transplanting)`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html lang="${isTa ? 'ta' : 'en'}">
+      <head>
+        <meta charset="utf-8" />
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; color: #1e293b; margin: 0; padding: 20px; }
+          .card { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.06); }
+          .header { background: linear-gradient(135deg, #059669, #0d9488); padding: 32px 24px; text-align: center; color: #ffffff; }
+          .header h1 { margin: 0 0 6px 0; font-size: 24px; font-weight: 800; }
+          .header p { margin: 0; font-size: 13px; opacity: 0.9; }
+          .content { padding: 28px 24px; line-height: 1.6; }
+          .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: #ecfdf5; color: #047857; font-size: 12px; font-weight: 700; border: 1px solid #a7f3d0; margin-bottom: 16px; }
+          .info-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 16px; margin: 20px 0; }
+          .info-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #dcfce7; font-size: 13px; }
+          .info-row:last-child { border-bottom: none; }
+          .info-label { color: #15803d; font-weight: 600; }
+          .info-val { color: #1e293b; font-weight: 700; text-align: right; }
+          .instructions { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin: 20px 0; }
+          .instructions h3 { margin: 0 0 10px 0; font-size: 15px; color: #0f172a; }
+          .instructions ul { margin: 0; padding-left: 20px; font-size: 13px; color: #334155; }
+          .instructions li { margin-bottom: 8px; }
+          .footer { background: #f1f5f9; padding: 16px 24px; text-align: center; font-size: 11px; color: #64748b; border-top: 1px solid #e2e8f0; }
+        </style>
+      </head>
+      <body>
+        <div class="card">
+          <div class="header">
+            <h1>🌾 Precision Farm OS</h1>
+            <p>${isTa ? 'தானியங்கி விவசாய ஆலோசனை மற்றும் நினைவூட்டல்' : 'Automated Agricultural Advisory & Field Alerts'}</p>
+          </div>
+          <div class="content">
+            <span class="badge">${isTa ? 'பருவம் 3: களை நிர்வாகம்' : 'Phase 3: Weed Management Alert'}</span>
+            <h2 style="font-size: 18px; color: #0f172a; margin-top: 0;">
+              ${isTa ? `வணக்கம் ${farmerName},` : `Dear ${farmerName},`}
+            </h2>
+            <p style="font-size: 14px; color: #475569;">
+              ${
+                isTa
+                  ? `உங்கள் பயிர் திட்டத்தில் (<strong>${planTitle}</strong>) நடும் பருவம் (Phase 2) முடிவடைந்ததையடுத்து, நட்ட 3வது நாளில் களைக்கொல்லி மருந்து தெளிக்க வேண்டிய நேரம் இதுவாகும்.`
+                  : `Following the completion of your Transplanting Phase (Phase 2) for <strong>${planTitle}</strong>, it is now time to apply your scheduled pre-emergence herbicide (Scheduled Day 3 After Transplanting).`
+              }
+            </p>
+
+            <div class="info-box">
+              <div class="info-row">
+                <span class="info-label">${isTa ? 'பணி' : 'Action Item'}:</span>
+                <span class="info-val">${isTa ? 'களைக்கொல்லி தெளித்தல் (Pre-emergence Herbicide)' : 'Pre-emergence Herbicide Application'}</span>
+              </div>
+              ${
+                transplantingDate
+                  ? `
+                <div class="info-row">
+                  <span class="info-label">${isTa ? 'நடவு செய்த நாள்' : 'Transplanting Date'}:</span>
+                  <span class="info-val">${transplantingDate}</span>
+                </div>
+              `
+                  : ''
+              }
+              ${
+                scheduledDate
+                  ? `
+                <div class="info-row">
+                  <span class="info-label">${isTa ? 'பரிந்துரைக்கப்பட்ட நாள்' : 'Scheduled Alert Date'}:</span>
+                  <span class="info-val" style="color: #059669;">${scheduledDate} (Day 3)</span>
+                </div>
+              `
+                  : ''
+              }
+            </div>
+
+            <div class="instructions">
+              <h3>${isTa ? '📋 விவசாய வழிகாட்டுதல்கள் (TNAU பரிந்துரை):' : '📋 Agronomic Guidelines (TNAU Standards):'}</h3>
+              <ul>
+                ${
+                  isTa
+                    ? `
+                  <li><strong>மருந்து பரிந்துரை:</strong> பிரிட்டிலாக்ளோர் 50% EC (Pretilachlor 500 மிலி/ஏக்கர்) அல்லது பியூட்டாகுளோர் 50% EC (Butachlor 1000 மிலி/ஏக்கர்).</li>
+                  <li><strong>நீர் மேலாண்மை:</strong> மருந்து தெளிக்கும் போது வயலில் 2-3 செ.மீ (1 அங்குலம்) மெல்லிய நீர் அளவு சமமாக இருக்க வேண்டும். அடுத்த 48 மணி நேரத்திற்கு நீரை வடிக்கக் கூடாது.</li>
+                  <li><strong>கால அளவு:</strong> நடவு நட்ட 3 முதல் 5 நாட்களுக்குள் கட்டாயம் தெளிக்க வேண்டும். தாமதித்தால் முளைத்த களைகளை கட்டுப்படுத்துவது கடினம்.</li>
+                `
+                    : `
+                  <li><strong>Recommended Chemical:</strong> Pretilachlor 50% EC (@ 500 ml/acre) or Butachlor 50% EC (@ 1000 ml/acre) mixed with sand or sprayed.</li>
+                  <li><strong>Water Level:</strong> Maintain a thin, uniform water layer of 2-3 cm (1 inch) across the field. Do not drain field water for the next 48 hours so the herbicide barrier remains intact.</li>
+                  <li><strong>Time Window:</strong> Must be applied strictly between 3 to 5 days after transplanting for 100% pre-emergence weed suppression.</li>
+                `
+                }
+              </ul>
+            </div>
+
+            <p style="font-size: 12px; color: #64748b; margin-top: 24px;">
+              ${
+                isTa
+                  ? 'இந்த தானியங்கி அறிவிப்பு உங்கள் பயிர் மேலாண்மை அமைப்பால் அனுப்பப்பட்டது.'
+                  : 'This automated notification was generated by your Precision Farm Management OS.'
+              }
+            </p>
+          </div>
+          <div class="footer">
+            &copy; ${new Date().getFullYear()} Precision Farm Management OS. All rights reserved.
+          </div>
+        </div>
+      </body>
+    </html>
+  `;
+
+  return await transporter.sendMail({
+    from,
+    to,
+    subject,
+    html,
   });
 }

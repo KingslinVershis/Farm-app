@@ -135,3 +135,34 @@ if (process.env.NODE_ENV !== "production") {
     globalForPostgres.postgresPoolUrl = connectionString;
     globalForPostgres.postgresPoolSsl = sslConfig;
 }
+
+let userImageColumnEnsuredPromise: Promise<void> | null = null;
+
+/**
+ * Ensures users_table has a `user_image` column, migrating legacy `avatar_url`
+ * in-place on first run so both local Postgres and Neon Postgres stay aligned.
+ */
+export async function ensureUserImageColumn(): Promise<void> {
+    if (!userImageColumnEnsuredPromise) {
+        userImageColumnEnsuredPromise = (async () => {
+            const colRes = await pool.query(
+                `SELECT column_name
+                 FROM information_schema.columns
+                 WHERE table_schema = 'public'
+                   AND table_name = 'users_table'
+                   AND column_name IN ('user_image', 'avatar_url')`
+            );
+            const cols = new Set(colRes.rows.map((r: any) => r.column_name));
+            if (cols.has('user_image')) return;
+            if (cols.has('avatar_url')) {
+                await pool.query('ALTER TABLE users_table RENAME COLUMN avatar_url TO user_image');
+                return;
+            }
+            await pool.query('ALTER TABLE users_table ADD COLUMN IF NOT EXISTS user_image TEXT');
+        })().catch((err) => {
+            userImageColumnEnsuredPromise = null;
+            throw err;
+        });
+    }
+    return userImageColumnEnsuredPromise;
+}

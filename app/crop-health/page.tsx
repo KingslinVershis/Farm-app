@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Select, Table, Pagination } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { motion } from 'motion/react';
@@ -10,6 +10,7 @@ import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
 import PlanSummaryReflectiveCard from '@/components/reactbits/PlanSummaryReflectiveCard';
 import AnimatedContent from '@/components/reactbits/AnimatedContent';
+import GooeyTabNav from '@/components/reactbits/GooeyTabNav';
 import {
   ShieldCheck,
   Sprout,
@@ -25,13 +26,11 @@ import type {
   CropHealthApiResponse,
   CropHealthRecord,
 } from '@/app/api/crop-health/route';
-import cropHealthTranslations from '@/lib/data/cropHealthTranslations.json';
 
 const CARDS_PAGE_SIZE = 24;
 
 export default function CropHealthPage() {
   const { messages, locale } = useLanguage();
-  const isTamil = locale === 'ta';
   const c = (messages as any).cropHealthPage;
 
   const [activeTab, setActiveTab] = useState<'disease' | 'pest'>('disease');
@@ -51,18 +50,10 @@ export default function CropHealthPage() {
 
   const getControlMessage = useCallback(
     (rec: CropHealthRecord): string => {
-      if (isTamil) return rec.controlMessage;
-      if (rec.controlMessageEn) return rec.controlMessageEn;
-      const dict = cropHealthTranslations as Record<string, string>;
-      const normalizedMsg = (rec.controlMessage || '').replace(/\s+/g, ' ').trim();
-      const fromDict =
-        dict[normalizedMsg] ||
-        dict[rec.controlMessage] ||
-        dict[`${activeTab}-${rec.slNo}`] ||
-        dict[`${rec.crop}:${rec.nameEn}`];
-      return fromDict || rec.controlMessage;
+      if (locale === 'ta') return rec.controlMessage;
+      return rec.controlMessageEn || rec.controlMessage;
     },
-    [isTamil, activeTab]
+    [locale]
   );
 
   const fetchTab = useCallback(async (type: 'disease' | 'pest') => {
@@ -171,7 +162,7 @@ export default function CropHealthPage() {
         width: '27%',
         render: (_, rec) => (
           <span className="font-extrabold text-xs sm:text-sm text-text-main block">
-            {isTamil && rec.nameTa ? rec.nameTa : rec.nameEn || rec.nameTa}
+            {locale === 'ta' && rec.nameTa ? rec.nameTa : rec.nameEn || rec.nameTa}
           </span>
         ),
       },
@@ -187,7 +178,7 @@ export default function CropHealthPage() {
         ),
       },
     ],
-    [c, activeTab, isTamil, getControlMessage]
+    [c, activeTab, locale, getControlMessage]
   );
 
   const isDisease = activeTab === 'disease';
@@ -239,38 +230,16 @@ export default function CropHealthPage() {
             </div>
 
             {/* Two Tabs: Crop Disease Control | Pest Control */}
-            <div
-              role="tablist"
-              aria-label="Crop Health Categories"
-              className="inline-flex items-center p-1.5 rounded-2xl glass-surface border border-border-light shadow-sm self-start lg:self-center shrink-0"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'disease'}
-                onClick={() => setActiveTab('disease')}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${activeTab === 'disease'
-                  ? 'bg-emerald-500 text-slate-950 shadow-md font-extrabold'
-                  : 'text-text-secondary hover:text-text-main'
-                  }`}
-              >
-                <ShieldCheck size={15} />
-                <span>{c.tabDisease}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'pest'}
-                onClick={() => setActiveTab('pest')}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${activeTab === 'pest'
-                  ? 'bg-amber-500 text-slate-950 shadow-md font-extrabold'
-                  : 'text-text-secondary hover:text-text-main'
-                  }`}
-              >
-                <AlertTriangle size={15} />
-                <span>{c.tabPest}</span>
-              </button>
-            </div>
+            <GooeyTabNav
+              items={[
+                { label: c.tabDisease, icon: <ShieldCheck size={15} /> },
+                { label: c.tabPest, icon: <AlertTriangle size={15} /> },
+              ]}
+              activeIndex={activeTab === 'disease' ? 0 : 1}
+              onChange={(idx) => setActiveTab(idx === 0 ? 'disease' : 'pest')}
+              sticky={false}
+              containerClassName="self-start lg:self-center shrink-0"
+            />
           </div>
         </motion.div>
 
@@ -456,34 +425,17 @@ export default function CropHealthPage() {
             </div>
           </div>
 
-          <div
-            role="group"
-            aria-label="Crop Health View Mode"
-            className="inline-flex items-center p-1 rounded-xl glass-surface border border-border-light shadow-sm self-start lg:self-auto"
-          >
-            <button
-              type="button"
-              onClick={() => setViewMode('cards')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'cards'
-                ? 'bg-emerald-500 text-slate-950 shadow-sm font-extrabold'
-                : 'text-text-secondary hover:text-text-main'
-                }`}
-            >
-              <LayoutGrid size={13} />
-              <span>Cards</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('table')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'table'
-                ? 'bg-emerald-500 text-slate-950 shadow-sm font-extrabold'
-                : 'text-text-secondary hover:text-text-main'
-                }`}
-            >
-              <TableList size={13} />
-              <span>Table</span>
-            </button>
-          </div>
+          <GooeyTabNav
+            items={[
+              { label: 'Cards', icon: <LayoutGrid size={13} /> },
+              { label: 'Table', icon: <TableList size={13} /> },
+            ]}
+            activeIndex={viewMode === 'cards' ? 0 : 1}
+            onChange={(idx) => setViewMode(idx === 0 ? 'cards' : 'table')}
+            sticky={false}
+            size="sm"
+            containerClassName="self-start lg:self-auto"
+          />
         </motion.div>
 
         {/* Main Data Section */}
@@ -547,7 +499,11 @@ export default function CropHealthPage() {
                         }`}
                     >
                       {/* FRONT FACE: Shows Crop Name and Disease/Pest Name */}
-                      <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] [-webkit-backface-visibility:hidden]">
+                      <div
+                        className={`absolute inset-0 w-full h-full [backface-visibility:hidden] [-webkit-backface-visibility:hidden] transition-opacity duration-300 ${
+                          isFlipped ? 'pointer-events-none invisible opacity-0 z-0' : 'pointer-events-auto visible opacity-100 z-10'
+                        }`}
+                      >
                         <ReflectiveCard
                           height="100%"
                           width="100%"
@@ -580,7 +536,7 @@ export default function CropHealthPage() {
                                 <Sprout size={24} />
                               </div>
                               <h3 className="text-base sm:text-lg font-extrabold text-text-main leading-snug line-clamp-2">
-                                {isTamil && rec.nameTa ? rec.nameTa : rec.nameEn || rec.nameTa}
+                                {locale === 'ta' && rec.nameTa ? rec.nameTa : rec.nameEn || rec.nameTa}
                               </h3>
                               <span className="text-[11px] font-semibold text-text-muted mt-1">
                                 {isDisease ? c.tabDisease : c.tabPest}
@@ -597,7 +553,11 @@ export default function CropHealthPage() {
                       </div>
 
                       {/* BACK FACE: Shows Control Advisory Measures & Details */}
-                      <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] [-webkit-backface-visibility:hidden] [transform:rotateY(180deg)]">
+                      <div
+                        className={`absolute inset-0 w-full h-full [backface-visibility:hidden] [-webkit-backface-visibility:hidden] [transform:rotateY(180deg)] transition-opacity duration-300 ${
+                          isFlipped ? 'pointer-events-auto visible opacity-100 z-10' : 'pointer-events-none invisible opacity-0 z-0'
+                        }`}
+                      >
                         <ReflectiveCard
                           height="100%"
                           width="100%"
@@ -606,17 +566,25 @@ export default function CropHealthPage() {
                           tiltStrength={7}
                           intro={false}
                           className="h-full"
+                          onClick={() => toggleFlip(rec.id)}
                         >
                           <div className="flex flex-col h-full justify-between gap-2.5 text-left">
                             {/* Top row */}
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-bold text-text-main truncate max-w-[170px]">
-                                {isTamil && rec.nameTa ? rec.nameTa : rec.nameEn || rec.nameTa}
+                                {locale === 'ta' && rec.nameTa ? rec.nameTa : rec.nameEn || rec.nameTa}
                               </span>
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleFlip(rec.id);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0 cursor-pointer transition-all shadow-sm active:scale-95"
+                              >
                                 <RefreshCw size={11} />
                                 <span>{c.flipBack}</span>
-                              </span>
+                              </button>
                             </div>
 
                             {/* Advisory Control Heading & Details */}
@@ -625,9 +593,17 @@ export default function CropHealthPage() {
                                 {c.colControlMessage}
                               </div>
                               <div
-                                onClick={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                  // If user has highlighted text for copying, don't flip; otherwise flip back
+                                  const sel = window.getSelection()?.toString();
+                                  if (sel && sel.trim().length > 0) {
+                                    e.stopPropagation();
+                                    return;
+                                  }
+                                  toggleFlip(rec.id);
+                                }}
                                 onWheel={(e) => e.stopPropagation()}
-                                className="flex-1 overflow-y-auto pr-1.5 mini-scrollbar max-h-[140px]"
+                                className="flex-1 overflow-y-auto pr-1.5 mini-scrollbar max-h-[140px] cursor-pointer"
                               >
                                 <p className="text-xs text-text-secondary leading-relaxed whitespace-pre-line m-0 select-text">
                                   {getControlMessage(rec)}
@@ -635,13 +611,20 @@ export default function CropHealthPage() {
                               </div>
                             </div>
 
-                            {/* Bottom row */}
-                            <div className="flex items-center justify-between pt-2 border-t border-border-subtle text-[11px] text-text-muted">
+                            {/* Bottom row: Clickable flip-back footer */}
+                            <div
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleFlip(rec.id);
+                              }}
+                              className="flex items-center justify-between pt-2 border-t border-border-subtle text-[11px] text-text-muted cursor-pointer hover:text-emerald-500 transition-colors"
+                            >
                               <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                                 {rec.crop}
                               </span>
-                              <span className="font-mono font-bold">
-                                #{rec.slNo}
+                              <span className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
+                                <RefreshCw size={11} />
+                                <span>{c.flipBack}</span>
                               </span>
                             </div>
                           </div>
