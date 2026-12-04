@@ -45,8 +45,7 @@ export function LoginVideoLoader({ open }: LoginVideoLoaderProps) {
     // Safety watchdog: ensure loader never hangs indefinitely if navigation stalls after auth
     const safetyTimer = setTimeout(() => {
       if (typeof window !== 'undefined' && isUserLoggedInClientSide()) {
-        const redirectUrl = new URLSearchParams(window.location.search).get('redirect') || '/';
-        window.location.replace(redirectUrl);
+        window.location.replace('/');
       }
     }, 12000);
     return () => clearTimeout(safetyTimer);

@@ -48,8 +48,23 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
   activePlanRef.current = draggingPlan;
 
   const [isMounted, setIsMounted] = useState(false);
+  const [isMobileScreen, setIsMobileScreen] = useState(false);
   useEffect(() => {
     setIsMounted(true);
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => {
+      setIsMobileScreen(mq.matches);
+      if (mq.matches) {
+        setDraggingPlan(null);
+        setIsThrowing(false);
+        setIsReturning(false);
+        setIsOverTrash(false);
+      }
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
   }, []);
 
   // Generate SVG Data URL for the dragged card texture
@@ -58,7 +73,7 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
     return generateCardSvgDataUrl(draggingPlan, draggingIndex, savedPlans.length);
   }, [draggingPlan, draggingIndex, savedPlans.length]);
 
-  // Start Hold & Drag handler
+  // Start Hold & Drag handler (desktop/tablet only; disabled on mobile screens)
   const handleStartHoldDrag = useCallback(
     (
       plan: SavedPlanRecord,
@@ -66,6 +81,7 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
       rect: DOMRect | null,
       index: number
     ) => {
+      if (isMobileScreen) return;
       setDraggingPlan(plan);
       setDraggingIndex(index);
       setOriginRect(rect);
@@ -74,7 +90,7 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
       setIsThrowing(false);
       setIsReturning(false);
     },
-    []
+    [isMobileScreen]
   );
 
   // Global window listeners for pointer movement and release
@@ -292,11 +308,11 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
                 index={idx}
                 totalCount={savedPlans.length}
                 isSelected={activePlanId === plan.id}
-                isDraggingThisCard={draggingPlan?.id === plan.id}
+                isDraggingThisCard={!isMobileScreen && draggingPlan?.id === plan.id}
                 onSelect={onSelectPlan}
                 onEdit={onEditPlan}
                 onDelete={onDeletePlan}
-                onStartHoldDrag={handleStartHoldDrag}
+                onStartHoldDrag={isMobileScreen ? undefined : handleStartHoldDrag}
               />
             ))}
           </AnimatedContent>
@@ -305,7 +321,7 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
 
       {/* Full-Screen Dark Backdrop (Clean with zero green fog effects) */}
       <AnimatePresence>
-        {draggingPlan && (
+        {!isMobileScreen && draggingPlan && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -329,7 +345,7 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
 
       {/* Prominent Animated Big Dustbin Icon at Right Bottom Corner (Red Theme) */}
       <AnimatePresence>
-        {draggingPlan && (
+        {!isMobileScreen && draggingPlan && (
           <motion.div
             ref={dustbinRef}
             initial={{ scale: 0, opacity: 0, y: 50 }}
@@ -434,7 +450,7 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
 
       {/* Floating 3D Squeezed Paper Ball Element using PaperCrumple */}
       <AnimatePresence>
-        {draggingPlan && activeCardSvgUrl && (
+        {!isMobileScreen && draggingPlan && activeCardSvgUrl && (
           <motion.div
             key={draggingPlan.id}
             style={{

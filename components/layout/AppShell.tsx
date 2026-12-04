@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { App } from 'antd';
 import { Topbar } from './Topbar';
-import { clearStaleClientAuth } from '@/lib/clientUser';
+import { clearStaleClientAuth, isUserLoggedInClientSide } from '@/lib/clientUser';
 import type { AppShellProps } from '@/types/components';
 
 const PUBLIC_AUTH_ROUTES = ['/signin', '/signup', '/forgot-password', '/copy-otp'];
@@ -35,6 +35,7 @@ export function clearClientSessionStorage() {
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const { message } = App.useApp();
   const pathname = usePathname();
+  const router = useRouter();
   const isAuthPage = PUBLIC_AUTH_ROUTES.some(
     (route) => pathname === route || pathname?.startsWith(`${route}/`)
   );
@@ -46,6 +47,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   // log out locally and redirect to /signin with a security notification.
   useEffect(() => {
     if (isAuthPage || typeof window === 'undefined') return;
+    // Allow unauthenticated guests to explore `/` publicly without session kick-out
+    if (pathname === '/' && !isUserLoggedInClientSide()) return;
 
     const triggerForcedLogout = (notice: string) => {
       if (redirectingRef.current) return;
@@ -118,10 +121,29 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     );
   }
 
+  const handlePublicHomeLinkCapture = (e: React.MouseEvent<HTMLElement>) => {
+    if (pathname !== '/' || isUserLoggedInClientSide()) return;
+    const target = e.target as HTMLElement | null;
+    const anchor = target?.closest('a') as HTMLAnchorElement | null;
+    if (!anchor) return;
+    const rawHref = anchor.getAttribute('href') || '';
+    if (!rawHref || rawHref.startsWith('#')) return;
+    try {
+      const url = new URL(anchor.href, window.location.origin);
+      if (url.origin === window.location.origin && url.pathname !== '/') {
+        e.preventDefault();
+        e.stopPropagation();
+        router.push('/signin');
+      }
+    } catch {}
+  };
+
   return (
     <div className="app-shell-bg flex min-h-screen w-full flex-col bg-app font-sans text-text-main">
       <Topbar />
-      <main className="flex-1 w-full">{children}</main>
+      <main className="flex-1 w-full" onClickCapture={handlePublicHomeLinkCapture}>
+        {children}
+      </main>
     </div>
   );
 };

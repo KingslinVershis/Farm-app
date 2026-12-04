@@ -1103,6 +1103,7 @@ export const en = {
     forgotPassword: 'Forgot password?',
     signInBtn: 'Sign In to Dashboard',
     signingIn: 'Authenticating...',
+    exploreBtn: 'Explore',
     noAccount: "Don't have an account?",
     signUpLink: 'Create an Account',
     demoLogin: '⚡ One-Click Demo: Dr. M. Swaminathan (Agronomist)',
@@ -1698,6 +1699,7 @@ export const en = {
     fullDiagnostics: 'Full Diagnostics',
     highPrefix: 'H ',
     lowPrefix: '• L ',
+    doubleClickToFlip: 'Double-click any card to flip',
   },
 };
 

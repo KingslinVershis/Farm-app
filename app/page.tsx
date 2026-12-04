@@ -9,7 +9,7 @@ import {
   CloudSunIcon,
 } from '@/components/icons/Icons';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { fetchUserData } from '@/lib/clientUser';
+import { fetchUserData, isUserLoggedInClientSide } from '@/lib/clientUser';
 import MotionAutoplayCarousel from '@/components/reactbits/MotionAutoplayCarousel';
 import ScrollStack, { ScrollStackItemData } from '@/components/reactbits/ScrollStack';
 import ScrollExpand from '@/components/reactbits/ScrollExpand';
@@ -215,8 +215,9 @@ export default function FarmLandingPage() {
     [t.whatWeOffer]
   );
 
-  // Fetch live counts from our DB APIs silently on mount
+  // Fetch live counts from our DB APIs silently on mount (only when authenticated)
   useEffect(() => {
+    if (!isUserLoggedInClientSide()) return;
     let mounted = true;
 
     // 1. Fetch fertilizer plans count for authenticated user (deduplicated)
