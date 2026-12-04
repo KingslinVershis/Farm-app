@@ -477,7 +477,9 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
               {items && items.length ? (
                 items.map((it, idx) => {
                   const Icon = it.icon;
-                  const isActive = pathname === it.link || (it.link !== '/' && pathname?.startsWith(it.link));
+                  const isActive =
+                    pathname === it.link ||
+                    (it.link !== '/' && pathname?.startsWith(`${it.link}/`));
                   return (
                     <li className="sm-panel-itemWrap" key={it.label + idx}>
                       <Link

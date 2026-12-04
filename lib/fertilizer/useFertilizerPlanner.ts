@@ -171,6 +171,7 @@ export function useFertilizerPlanner() {
   );
 
   const [savedPlans, setSavedPlans] = useState<SavedPlanRecord[]>([]);
+  const [isLoadingPlans, setIsLoadingPlans] = useState<boolean>(true);
   const [pageView, setPageView] = useState<'records' | 'wizard'>('records');
   const [activePlanId, setActivePlanId] = useState<string | null>(null);
   const [step2Completed, setStep2Completed] = useState<boolean>(false);
@@ -311,6 +312,9 @@ export function useFertilizerPlanner() {
       })
       .catch((e) => {
         console.warn('[FertilizerAPI] Error fetching from /api/user:', e);
+      })
+      .finally(() => {
+        if (active) setIsLoadingPlans(false);
       });
 
     return () => {
@@ -1145,6 +1149,7 @@ export function useFertilizerPlanner() {
     activePhaseMeta,
     stepsList,
     savedPlans,
+    isLoadingPlans,
     activePlanId,
     setActivePlanId,
     saveSuccessMessage,

@@ -80,6 +80,7 @@ export default function FertilizerCatchAllPage() {
     activePhaseMeta,
     stepsList,
     savedPlans,
+    isLoadingPlans,
     activePlanId,
     saveSuccessMessage,
     saveErrorMessage,
@@ -362,6 +363,7 @@ export default function FertilizerCatchAllPage() {
             >
               <SavedRecordsView
                 savedPlans={savedPlans}
+                isLoading={isLoadingPlans}
                 activePlanId={activePlanId}
                 onSelectPlan={handleSelectPlanSummary}
                 onEditPlan={handleEditPlan}

@@ -46,7 +46,7 @@ export const GooeyTabNav: React.FC<GooeyTabNavProps> = ({
     <div
       className={`${
         sticky ? 'sticky top-[54px] sm:top-[58px] lg:top-[62px] z-30' : 'relative z-10'
-      } w-fit max-w-full select-none ${containerClassName}`.trim()}
+      } w-full sm:w-fit max-w-full select-none ${containerClassName}`.trim()}
     >
       <GooeyNav
         items={mappedItems}

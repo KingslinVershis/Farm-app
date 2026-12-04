@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Select, Table, Pagination } from 'antd';
+import { Select, Table, Pagination, Modal } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { motion, useMotionValue, animate } from 'motion/react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useTheme } from '@/components/providers/ThemeProvider';
 import { ShinyText } from '@/components/reactbits/ShinyText';
 import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
@@ -19,6 +20,7 @@ import {
   AlertCircle,
   LayoutGrid,
   TableList,
+  Eye,
 } from '@/components/icons/FlaticonIcons';
 import type {
   FertDistrictItem,
@@ -319,9 +321,27 @@ function DealerStocksAutoScroll({ stocks, noStockText }: DealerStocksAutoScrollP
 
 export default function FertilizerStockPage() {
   const { messages, locale } = useLanguage();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
   const fs = (messages as any).fertilizerStockPage;
 
   const [activeTab, setActiveTab] = useState<'shop' | 'price'>('shop');
+  const [isMobileScreen, setIsMobileScreen] = useState<boolean>(false);
+  const [selectedMobileDealer, setSelectedMobileDealer] = useState<FertDealerRecord | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => {
+      setIsMobileScreen(mq.matches);
+      if (!mq.matches) {
+        setSelectedMobileDealer(null);
+      }
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   // --- Tab 1: Fertilizer Shop States ---
   const [districts, setDistricts] = useState<FertDistrictItem[]>([]);
@@ -581,8 +601,60 @@ export default function FertilizerStockPage() {
     return filteredDealers.filter((d) => d.stocks.length > 0).length;
   }, [filteredDealers]);
 
-  const columns: ColumnsType<FertDealerRecord> = useMemo(
-    () => [
+  const columns: ColumnsType<FertDealerRecord> = useMemo(() => {
+    if (isMobileScreen) {
+      return [
+        {
+          title: fs.colShopName,
+          dataIndex: 'shopName',
+          key: 'shopName',
+          render: (name: string) => (
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 shrink-0 flex items-center justify-center p-0.5">
+                <img
+                  src="/icons/animated/fertilizer.gif"
+                  alt="Fertilizer"
+                  className="w-full h-full object-contain"
+                />
+              </span>
+              <span className="font-extrabold text-xs text-text-main leading-snug line-clamp-2 break-words">
+                {name}
+              </span>
+            </div>
+          ),
+        },
+        {
+          title: fs.totalStock || fs.colTotalMt,
+          dataIndex: 'totalStockMt',
+          key: 'totalStockMt',
+          align: 'right',
+          width: 92,
+          render: (_: number, record) => (
+            <span className="font-mono text-xs font-black text-cyan-600 dark:text-cyan-400 whitespace-nowrap">
+              {record.totalStockMt.toFixed(2)} {fs.mt}
+            </span>
+          ),
+        },
+        {
+          title: '',
+          key: 'view',
+          align: 'center',
+          width: 52,
+          render: (_: unknown, record) => (
+            <button
+              type="button"
+              onClick={() => setSelectedMobileDealer(record)}
+              aria-label={`View ${record.shopName} details`}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-600 dark:text-emerald-300 transition-colors cursor-pointer"
+            >
+              <Eye size={15} />
+            </button>
+          ),
+        },
+      ];
+    }
+
+    return [
       {
         title: fs.colShopName,
         dataIndex: 'shopName',
@@ -661,9 +733,8 @@ export default function FertilizerStockPage() {
           </span>
         ),
       },
-    ],
-    [fs, locale]
-  );
+    ];
+  }, [fs, locale, isMobileScreen]);
 
   return (
     <div className="relative min-h-screen w-full text-text-main font-sans selection:bg-emerald-500 selection:text-slate-950">
@@ -1120,6 +1191,8 @@ export default function FertilizerStockPage() {
                 columns={columns}
                 dataSource={filteredDealers}
                 rowKey="id"
+                tableLayout={isMobileScreen ? 'fixed' : undefined}
+                size={isMobileScreen ? 'small' : 'middle'}
                 pagination={{ pageSize: 15, showSizeChanger: false }}
                 className="reservoirs-table"
                 onRow={() => ({
@@ -1412,6 +1485,133 @@ export default function FertilizerStockPage() {
             </motion.div>
           </>
         )}
+
+        {/* Mobile Shop Detail Popup Modal */}
+        <Modal
+          open={Boolean(selectedMobileDealer)}
+          onCancel={() => setSelectedMobileDealer(null)}
+          footer={null}
+          centered
+          width={460}
+          destroyOnHidden
+          styles={{
+            mask: {
+              backdropFilter: 'blur(4px) saturate(160%)',
+              WebkitBackdropFilter: 'blur(4px) saturate(160%)',
+              backgroundColor: isDark ? 'rgba(2, 6, 23, 0.72)' : 'rgba(15, 23, 42, 0.45)',
+            },
+            container: {
+              backgroundColor: isDark ? 'rgba(11, 18, 32, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+              backdropFilter: 'blur(14px) saturate(170%)',
+              WebkitBackdropFilter: 'blur(14px) saturate(170%)',
+              borderRadius: '1.25rem',
+              padding: 0,
+              overflow: 'hidden',
+              border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid rgba(226, 232, 240, 0.85)',
+              boxShadow: isDark
+                ? '0 25px 60px -15px rgba(0, 0, 0, 0.75)'
+                : '0 25px 50px -12px rgba(15, 23, 42, 0.2)',
+            },
+            body: {
+              padding: '20px',
+              backgroundColor: 'transparent',
+              color: isDark ? '#f1f5f9' : '#0f172a',
+            },
+          }}
+        >
+          {selectedMobileDealer && (
+            <div className="space-y-4 pt-1">
+              <div className="flex items-start gap-3 pr-7 border-b border-border-subtle pb-3.5">
+                <span className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 shrink-0 flex items-center justify-center p-1 overflow-hidden">
+                  <img
+                    src="/icons/animated/fertilizer.gif"
+                    alt="Fertilizer"
+                    className="w-full h-full object-contain"
+                  />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-display text-base font-black text-text-main leading-snug m-0 break-words">
+                    {selectedMobileDealer.shopName}
+                  </h3>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-text-muted mt-0.5 m-0">
+                    {fs.fertilizerDealer}
+                  </p>
+                  {(selectedDistrictItem || selectedSubdistrictItem) && (
+                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1 m-0">
+                      {[selectedSubdistrictItem?.name, selectedDistrictItem?.name].filter(Boolean).join(', ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                    {fs.colPhone}
+                  </span>
+                  {selectedMobileDealer.phone && selectedMobileDealer.phone !== '-' ? (
+                    <a
+                      href={`tel:${selectedMobileDealer.phone}`}
+                      className="inline-flex items-center gap-1.5 text-xs font-mono font-extrabold text-rose-600 dark:text-rose-300 hover:underline"
+                    >
+                      <Phone size={12} />
+                      <span>{selectedMobileDealer.phone}</span>
+                    </a>
+                  ) : (
+                    <span className="text-xs text-text-muted font-medium">
+                      {fs.noPhoneListed}
+                    </span>
+                  )}
+                </div>
+
+                <div className="rounded-xl bg-surface/80 border border-border-subtle p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">
+                    {fs.totalStock}
+                  </span>
+                  <div className="flex items-baseline gap-1">
+                    <span className="font-mono text-base font-black text-cyan-600 dark:text-cyan-400">
+                      {selectedMobileDealer.totalStockMt.toFixed(2)}
+                    </span>
+                    <span className="text-[11px] font-bold text-text-muted">{fs.mt}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-extrabold uppercase tracking-wider text-text-muted text-[11px]">
+                    {fs.availableFertilizers}
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                    {selectedMobileDealer.stocks.length} {fs.varieties}
+                  </span>
+                </div>
+
+                {selectedMobileDealer.stocks.length === 0 ? (
+                  <div className="rounded-xl bg-surface/60 border border-border-subtle p-4 text-center text-xs text-text-muted italic">
+                    {fs.noStockRecorded}
+                  </div>
+                ) : (
+                  <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+                    {selectedMobileDealer.stocks.map((item) => (
+                      <div
+                        key={item.fertilizer}
+                        className="flex items-center justify-between gap-3 rounded-xl bg-surface/75 border border-border-subtle px-3 py-2.5"
+                      >
+                        <span className="text-xs font-semibold text-text-main leading-snug">
+                          {item.fertilizer}
+                        </span>
+                        <span className="font-mono text-xs font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">
+                          {item.quantityMt.toFixed(2)} {fs.mt}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </Modal>
       </div>
     </div>
   );

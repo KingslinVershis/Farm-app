@@ -13,6 +13,7 @@ import AnimatedContent from '@/components/reactbits/AnimatedContent';
 
 interface SavedRecordsViewProps {
   savedPlans: SavedPlanRecord[];
+  isLoading?: boolean;
   activePlanId: string | null;
   onSelectPlan: (planId: string) => void;
   onEditPlan: (planId: string, e: React.MouseEvent) => void;
@@ -22,6 +23,7 @@ interface SavedRecordsViewProps {
 
 export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
   savedPlans,
+  isLoading = false,
   activePlanId,
   onSelectPlan,
   onEditPlan,
@@ -165,7 +167,9 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
                 className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-black text-emerald-400 border border-emerald-500/30"
                 suppressHydrationWarning
               >
-                {isMounted ? `${savedPlans.length} ${savedPlans.length === 1 ? 'Record' : 'Records'}` : '— Records'}
+                {!isMounted || isLoading
+                  ? 'Loading...'
+                  : `${savedPlans.length} ${savedPlans.length === 1 ? 'Record' : 'Records'}`}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-text-secondary max-w-2xl leading-relaxed">
@@ -197,26 +201,50 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
             className="text-xs text-emerald-600 dark:text-emerald-400 font-bold"
             suppressHydrationWarning
           >
-            {isMounted ? `Showing ${savedPlans.length} ${savedPlans.length === 1 ? 'Plan' : 'Plans'}` : ''}
+            {!isMounted || isLoading
+              ? 'Loading plans...'
+              : `Showing ${savedPlans.length} ${savedPlans.length === 1 ? 'Plan' : 'Plans'}`}
           </span>
         </div>
       </div>
 
       {/* Main Records Container */}
-      {!isMounted ? (
-        /* Hydration Skeleton Grid */
+      {!isMounted || isLoading ? (
+        /* Loading / Hydration Skeleton Grid matching SavedPlanCard proportions */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="rounded-2xl glass-panel p-5 sm:p-6 border border-white/5 shadow-xl animate-pulse min-h-[360px] flex flex-col justify-between"
+              className="rounded-2xl glass-panel p-5 sm:p-6 border border-white/10 shadow-xl animate-pulse min-h-[380px] flex flex-col justify-between gap-4"
             >
-              <div className="space-y-3">
-                <div className="h-5 w-24 bg-white/10 rounded-md" />
-                <div className="h-6 w-36 bg-white/10 rounded-lg" />
-                <div className="h-24 bg-white/5 rounded-xl mt-4" />
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="skeleton-box h-6 w-16 rounded-lg" />
+                    <div className="skeleton-box h-6 w-14 rounded-lg" />
+                    <div className="skeleton-box h-6 w-20 rounded-lg" />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <div className="skeleton-box h-7 w-7 rounded-lg" />
+                    <div className="skeleton-box h-7 w-7 rounded-lg" />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="skeleton-box h-6 w-40 rounded-lg" />
+                  <div className="skeleton-box h-5 w-24 rounded-md" />
+                  <div className="skeleton-box h-3.5 w-52 rounded" />
+                </div>
+                <div className="skeleton-box h-28 w-full rounded-xl" />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="skeleton-box h-16 rounded-xl" />
+                  <div className="skeleton-box h-16 rounded-xl" />
+                </div>
+                <div className="skeleton-box h-14 w-full rounded-xl" />
               </div>
-              <div className="h-10 bg-white/5 rounded-xl" />
+              <div className="flex items-center justify-between pt-2 border-t border-white/10">
+                <div className="skeleton-box h-4 w-32 rounded" />
+                <div className="skeleton-box h-7 w-28 rounded-full" />
+              </div>
             </div>
           ))}
         </div>
