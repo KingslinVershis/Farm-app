@@ -2,9 +2,9 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { Dropdown, Select } from 'antd';
+import { Dropdown, Select, App } from 'antd';
 import ParticleChart from '@/components/reactbits/ParticleChart';
-import PlanSummaryReflectiveCard, { CheckmarkBadgeIcon, FingerPrintIcon } from '@/components/reactbits/PlanSummaryReflectiveCard';
+import PlanSummaryReflectiveCard, { FingerPrintIcon } from '@/components/reactbits/PlanSummaryReflectiveCard';
 import { DropletsIcon, SproutIcon, TractorIcon } from '@/components/icons/Icons';
 import AnimatedContent from '@/components/reactbits/AnimatedContent';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -24,6 +24,7 @@ import type {
   SavedPlanRecord,
   UserDetails,
 } from '@/lib/fertilizer/types';
+import { isPhaseComplete } from '@/lib/fertilizer/useFertilizerPlanner';
 
 const CheckCircleIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
   <svg
@@ -93,6 +94,8 @@ interface Step4ExecutiveSummaryProps {
   onBackToPhase5?: () => void;
   onOpenSavedRecords?: () => void;
   onCreateNewRecord?: () => void;
+  phaseCompletionMap?: boolean[];
+  highestUnlockedPhaseIndex?: number;
 }
 
 function getWorkBreakdownDetails(
@@ -490,18 +493,54 @@ export const Step4ExecutiveSummary: React.FC<Step4ExecutiveSummaryProps> = ({
   onBackToPhase5,
   onOpenSavedRecords,
   onCreateNewRecord,
+  phaseCompletionMap,
+  highestUnlockedPhaseIndex,
 }) => {
+  const { message } = App.useApp();
   const router = useRouter();
   const { messages, locale } = useLanguage();
-  const isTamil = locale === 'ta';
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const t = messages.fertilizer;
-  const [activePhaseIdx, setActivePhaseIdx] = React.useState<number>(0);
-  const [mounted, setMounted] = React.useState<boolean>(false);
 
   const currentPlan = savedPlans.find((p) => String(p.id) === String(activePlanId));
   const isPlanCompleted = currentPlan ? Boolean(currentPlan.isCompleted) : false;
+
+  // Helper to determine whether a phase has been filled
+  const isPhaseFilled = (idx: number) => {
+    if (isPlanCompleted) return true;
+    if (phaseCompletionMap && typeof phaseCompletionMap[idx] === 'boolean') {
+      return phaseCompletionMap[idx];
+    }
+    const ph = currentPhases[idx];
+    if (!ph) return false;
+    return isPhaseComplete(ph, expenseMap);
+  };
+
+  const [activePhaseIdx, setActivePhaseIdx] = React.useState<number>(() => {
+    if (phaseCompletionMap) {
+      const firstFilled = phaseCompletionMap.findIndex(Boolean);
+      return firstFilled >= 0 ? firstFilled : 0;
+    }
+    return 0;
+  });
+  const [mounted, setMounted] = React.useState<boolean>(false);
+
+  const handlePhaseClick = (idx: number) => {
+    const ph = currentPhases[idx];
+    if (!ph) return;
+    const filled = isPhaseFilled(idx);
+    if (!filled) {
+      const pMeta = getPhaseMeta(ph);
+      message.warning(
+        locale === 'ta'
+          ? `${pMeta.month} விவரங்கள் இன்னும் முழுமையாக நிரப்பப்படவில்லை`
+          : `${pMeta.month} has not been filled yet. Only filled phases can be selected.`
+      );
+      return;
+    }
+    setActivePhaseIdx(idx);
+  };
 
   // Complete location information string
   const completeLocation = [
@@ -584,136 +623,140 @@ export const Step4ExecutiveSummary: React.FC<Step4ExecutiveSummaryProps> = ({
               <span>{t.step4.allSavedRecords}</span>
             </button>
           )}
-          {/* Download Cost Summary (Simple Phase 1-5 design) */}
-          <Dropdown
-            menu={{
-              items: [
-                {
-                  key: 'pdf',
-                  icon: <span className="text-sm">📄</span>,
-                  label: (
-                    <span className="font-semibold text-xs">
-                      {t.step4.saveAsPdf}
-                    </span>
-                  ),
-                  onClick: () =>
-                    printSimplePhaseSummaryPdf({
-                      activePlanId,
-                      userDetails,
-                      cultivation,
-                      totalCropDays,
-                      grandTotal,
-                      revenueTotal,
-                      netProfit,
-                      costPerCent,
-                      revenuePerCent,
-                      roiPercentage,
-                      currentPhases,
-                      phaseTotals,
-                      expenseMap,
-                      getPhaseMeta,
-                      getTaskMeta,
-                      isTamil,
-                    }),
-                },
-                {
-                  key: 'html',
-                  icon: <span className="text-sm">🌐</span>,
-                  label: (
-                    <span className="font-semibold text-xs">
-                      {t.step4.downloadHtml}
-                    </span>
-                  ),
-                  onClick: () =>
-                    downloadSimplePhaseSummaryFile({
-                      activePlanId,
-                      userDetails,
-                      cultivation,
-                      totalCropDays,
-                      grandTotal,
-                      revenueTotal,
-                      netProfit,
-                      costPerCent,
-                      revenuePerCent,
-                      roiPercentage,
-                      currentPhases,
-                      phaseTotals,
-                      expenseMap,
-                      getPhaseMeta,
-                      getTaskMeta,
-                      isTamil,
-                    }),
-                },
-                {
-                  key: 'csv',
-                  icon: <span className="text-sm">📊</span>,
-                  label: (
-                    <span className="font-semibold text-xs">
-                      {t.step4.downloadCsv}
-                    </span>
-                  ),
-                  onClick: () =>
-                    downloadSimplePhaseSummaryCsv({
-                      activePlanId,
-                      userDetails,
-                      cultivation,
-                      totalCropDays,
-                      grandTotal,
-                      revenueTotal,
-                      netProfit,
-                      costPerCent,
-                      revenuePerCent,
-                      roiPercentage,
-                      currentPhases,
-                      phaseTotals,
-                      expenseMap,
-                      getPhaseMeta,
-                      getTaskMeta,
-                      isTamil,
-                    }),
-                },
-              ],
-            }}
-            trigger={['click']}
-            placement="bottomRight"
-          >
-            <button
-              type="button"
-              className="rounded-xl glass-surface px-3.5 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 border border-emerald-500/30 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
-              title={t.step4.downloadSummaryTooltip}
-            >
-              <span>📥</span>
-              <span>{t.step4.downloadSummary}</span>
-              <span className="text-[10px] opacity-60 ml-0.5">▾</span>
-            </button>
-          </Dropdown>
+          {/* Download Cost Summary & Print Commercial Dossier (Only visible after plan is completed) */}
+          {isPlanCompleted && (
+            <>
+              <Dropdown
+                menu={{
+                  items: [
+                    {
+                      key: 'pdf',
+                      icon: <span className="text-sm">📄</span>,
+                      label: (
+                        <span className="font-semibold text-xs">
+                          {t.step4.saveAsPdf}
+                        </span>
+                      ),
+                      onClick: () =>
+                        printSimplePhaseSummaryPdf({
+                          activePlanId,
+                          userDetails,
+                          cultivation,
+                          totalCropDays,
+                          grandTotal,
+                          revenueTotal,
+                          netProfit,
+                          costPerCent,
+                          revenuePerCent,
+                          roiPercentage,
+                          currentPhases,
+                          phaseTotals,
+                          expenseMap,
+                          getPhaseMeta,
+                          getTaskMeta,
+                          locale,
+                        }),
+                    },
+                    {
+                      key: 'html',
+                      icon: <span className="text-sm">🌐</span>,
+                      label: (
+                        <span className="font-semibold text-xs">
+                          {t.step4.downloadHtml}
+                        </span>
+                      ),
+                      onClick: () =>
+                        downloadSimplePhaseSummaryFile({
+                          activePlanId,
+                          userDetails,
+                          cultivation,
+                          totalCropDays,
+                          grandTotal,
+                          revenueTotal,
+                          netProfit,
+                          costPerCent,
+                          revenuePerCent,
+                          roiPercentage,
+                          currentPhases,
+                          phaseTotals,
+                          expenseMap,
+                          getPhaseMeta,
+                          getTaskMeta,
+                          locale,
+                        }),
+                    },
+                    {
+                      key: 'csv',
+                      icon: <span className="text-sm">📊</span>,
+                      label: (
+                        <span className="font-semibold text-xs">
+                          {t.step4.downloadCsv}
+                        </span>
+                      ),
+                      onClick: () =>
+                        downloadSimplePhaseSummaryCsv({
+                          activePlanId,
+                          userDetails,
+                          cultivation,
+                          totalCropDays,
+                          grandTotal,
+                          revenueTotal,
+                          netProfit,
+                          costPerCent,
+                          revenuePerCent,
+                          roiPercentage,
+                          currentPhases,
+                          phaseTotals,
+                          expenseMap,
+                          getPhaseMeta,
+                          getTaskMeta,
+                          locale,
+                        }),
+                    },
+                  ],
+                }}
+                trigger={['click']}
+                placement="bottomRight"
+              >
+                <button
+                  type="button"
+                  className="rounded-xl glass-surface px-3.5 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 border border-emerald-500/30 transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
+                  title={t.step4.downloadSummaryTooltip}
+                >
+                  <span>📥</span>
+                  <span>{t.step4.downloadSummary}</span>
+                  <span className="text-[10px] opacity-60 ml-0.5">▾</span>
+                </button>
+              </Dropdown>
 
-          <button
-            type="button"
-            onClick={() =>
-              printDossierAsPdf({
-                activePlanId,
-                userDetails,
-                cultivation,
-                totalCropDays,
-                grandTotal,
-                revenueTotal,
-                netProfit,
-                costPerCent,
-                revenuePerCent,
-                roiPercentage,
-                currentPhases,
-                phaseTotals,
-                expenseMap,
-                getPhaseMeta,
-                getTaskMeta,
-                isTamil,
-              })
-            }
-            className="rounded-xl glass-surface px-3.5 py-2 text-xs font-bold text-text-main hover:bg-white/10 border border-white/10 transition-all cursor-pointer"
-          >
-            🖨️ {messages.common.print}
-          </button>
+              <button
+                type="button"
+                onClick={() =>
+                  printDossierAsPdf({
+                    activePlanId,
+                    userDetails,
+                    cultivation,
+                    totalCropDays,
+                    grandTotal,
+                    revenueTotal,
+                    netProfit,
+                    costPerCent,
+                    revenuePerCent,
+                    roiPercentage,
+                    currentPhases,
+                    phaseTotals,
+                    expenseMap,
+                    getPhaseMeta,
+                    getTaskMeta,
+                    locale,
+                  })
+                }
+                className="rounded-xl glass-surface px-3.5 py-2 text-xs font-bold text-text-main hover:bg-white/10 border border-white/10 transition-all cursor-pointer"
+              >
+                🖨️ {messages.common.print}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1061,19 +1104,37 @@ export const Step4ExecutiveSummary: React.FC<Step4ExecutiveSummaryProps> = ({
             const pTot = phaseTotals[phase.id]?.total || 0;
             const pct = grandTotal > 0 ? ((pTot / grandTotal) * 100).toFixed(1) : '0';
             const isSelected = activePhaseIdx === idx;
+            const isFilled = isPhaseFilled(idx);
+
             return (
               <button
                 type="button"
                 key={phase.id}
-                onClick={() => setActivePhaseIdx(idx)}
-                className={`rounded-xl border p-3 text-xs flex flex-col justify-between text-left transition-all cursor-pointer ${isSelected
-                  ? 'glass-panel ring-2 ring-emerald-500/50 bg-emerald-950/40 border-emerald-500 shadow-lg scale-[1.02]'
-                  : 'glass-surface border-white/5 hover:border-white/20 hover:bg-white/5'
-                  }`}
+                disabled={!isFilled}
+                aria-disabled={!isFilled}
+                onClick={() => handlePhaseClick(idx)}
+                className={`rounded-xl border p-3 text-xs flex flex-col justify-between text-left transition-all ${
+                  !isFilled
+                    ? 'opacity-40 cursor-not-allowed border-white/5 bg-white/[0.02] dark:bg-black/20 text-text-muted hover:border-white/5 select-none'
+                    : isSelected
+                      ? 'glass-panel ring-2 ring-emerald-500/50 bg-emerald-950/40 border-emerald-500 shadow-lg scale-[1.02] cursor-pointer'
+                      : 'glass-surface border-white/5 hover:border-white/20 hover:bg-white/5 cursor-pointer'
+                }`}
+                title={!isFilled ? t.step4.phaseNotFilledYet : undefined}
               >
                 <div>
-                  <div className="font-extrabold text-[11px] mb-0.5" style={{ color: phase.color }}>
-                    {pMeta.month}
+                  <div className="flex items-center justify-between mb-0.5">
+                    <div
+                      className="font-extrabold text-[11px]"
+                      style={{ color: isFilled ? phase.color : undefined }}
+                    >
+                      {pMeta.month}
+                    </div>
+                    {!isFilled && (
+                      <span className="text-[10px] text-amber-500/90 font-medium px-1 rounded bg-amber-500/10 border border-amber-500/20">
+                        🔒
+                      </span>
+                    )}
                   </div>
                   <div className="truncate text-text-muted text-[11px] mb-1">{pMeta.name}</div>
                 </div>
@@ -1128,8 +1189,13 @@ export const Step4ExecutiveSummary: React.FC<Step4ExecutiveSummaryProps> = ({
                 )}
                 <button
                   type="button"
-                  disabled={activePhaseIdx === 0}
-                  onClick={() => setActivePhaseIdx((prev) => Math.max(0, prev - 1))}
+                  disabled={activePhaseIdx === 0 || !isPhaseFilled(activePhaseIdx - 1)}
+                  onClick={() => {
+                    const prevIdx = activePhaseIdx - 1;
+                    if (prevIdx >= 0 && isPhaseFilled(prevIdx)) {
+                      setActivePhaseIdx(prevIdx);
+                    }
+                  }}
                   title={t.step4.prevPhase}
                   className="px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold glass-surface border border-white/10 text-text-secondary hover:text-text-main hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer flex items-center gap-1"
                 >
@@ -1138,8 +1204,13 @@ export const Step4ExecutiveSummary: React.FC<Step4ExecutiveSummaryProps> = ({
                 </button>
                 <button
                   type="button"
-                  disabled={activePhaseIdx === currentPhases.length - 1}
-                  onClick={() => setActivePhaseIdx((prev) => Math.min(currentPhases.length - 1, prev + 1))}
+                  disabled={activePhaseIdx === currentPhases.length - 1 || !isPhaseFilled(activePhaseIdx + 1)}
+                  onClick={() => {
+                    const nextIdx = activePhaseIdx + 1;
+                    if (nextIdx < currentPhases.length && isPhaseFilled(nextIdx)) {
+                      setActivePhaseIdx(nextIdx);
+                    }
+                  }}
                   title={t.step4.nextPhase}
                   className="px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold glass-surface border border-white/10 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all cursor-pointer flex items-center gap-1"
                 >

@@ -35,8 +35,7 @@ export const SavedPlanCard: React.FC<SavedPlanCardProps> = ({
   onDelete,
   onStartHoldDrag,
 }) => {
-  const { messages, locale } = useLanguage();
-  const isTamil = locale === 'ta';
+  const { messages } = useLanguage();
   const t = messages.fertilizer;
   const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
 

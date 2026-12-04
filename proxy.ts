@@ -87,8 +87,30 @@ export async function proxy(request: NextRequest) {
   if (isAuthenticated && isPublicPage) {
     // Authenticated user attempting to access login/signup -> Redirect to intended destination or dashboard
     const redirectParam = request.nextUrl.searchParams.get('redirect');
-    const targetPath = redirectParam && redirectParam.startsWith('/') ? redirectParam : '/';
-    return NextResponse.redirect(new URL(targetPath, request.url));
+    const isSafeRedirect =
+      Boolean(redirectParam) &&
+      redirectParam!.startsWith('/') &&
+      !redirectParam!.startsWith('//') &&
+      !PUBLIC_PAGES.some((page) => redirectParam === page || redirectParam!.startsWith(`${page}/`));
+    const targetPath = isSafeRedirect ? redirectParam! : '/';
+    const redirectRes = NextResponse.redirect(new URL(targetPath, request.url));
+    redirectRes.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+    redirectRes.headers.set('Pragma', 'no-cache');
+    redirectRes.headers.set('Expires', '0');
+    return redirectRes;
+  }
+
+  // Prevent browser caching/bfcache on all public authentication pages and strip invalid/expired tokens
+  if (isPublicPage) {
+    const publicRes = NextResponse.next();
+    publicRes.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+    publicRes.headers.set('Pragma', 'no-cache');
+    publicRes.headers.set('Expires', '0');
+    if (cookieToken && !isAuthenticated) {
+      publicRes.cookies.delete(AUTH_COOKIE_NAME);
+      publicRes.cookies.delete('agripulse_token');
+    }
+    return publicRes;
   }
 
   return NextResponse.next();

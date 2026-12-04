@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { DatePicker, Table, Pagination, App } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
@@ -8,8 +8,10 @@ import { motion } from 'motion/react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ShinyText } from '@/components/reactbits/ShinyText';
 import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
-import { SpotlightCard } from '@/components/reactbits/SpotlightCard';
 import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
+import PlanSummaryReflectiveCard from '@/components/reactbits/PlanSummaryReflectiveCard';
+import AnimatedContent from '@/components/reactbits/AnimatedContent';
+import GooeyTabNav from '@/components/reactbits/GooeyTabNav';
 import {
   CloudRain,
   Droplets,
@@ -30,6 +32,7 @@ import type {
   RainfallDistrictRecord,
   RainfallStationRecord,
 } from '@/app/api/rainfall/route';
+import { resolveRegion } from '@/lib/tnDistricts';
 
 interface TalukAggregateRow {
   key: string;
@@ -41,77 +44,6 @@ interface TalukAggregateRow {
   avgMm: number;
   maxMm: number;
   maxStation: string;
-}
-
-const TN_DISTRICT_ZONE_MAP: Record<string, string> = {
-  TENKASI: 'Southern Region',
-  TIRUNELVELI: 'Southern Region',
-  THOOTHUKKUDI: 'Southern Region',
-  THOOTHUKUDI: 'Southern Region',
-  TUTICORIN: 'Southern Region',
-  KANNIYAKUMARI: 'Southern Region',
-  KANYAKUMARI: 'Southern Region',
-  MADURAI: 'Southern Region',
-  VIRUDHUNAGAR: 'Southern Region',
-  RAMANATHAPURAM: 'Southern Region',
-  THENI: 'Southern Region',
-  DINDIGUL: 'Southern Region',
-  SIVAGANGAI: 'Southern Region',
-  SIVAGANGA: 'Southern Region',
-  COIMBATORE: 'Western Region',
-  TIRUPPUR: 'Western Region',
-  TIRUPUR: 'Western Region',
-  ERODE: 'Western Region',
-  'THE-NILGIRIS': 'Western Region',
-  NILGIRIS: 'Western Region',
-  SALEM: 'Western Region',
-  NAMAKKAL: 'Western Region',
-  DHARMAPURI: 'Western Region',
-  KRISHNAGIRI: 'Western Region',
-  THANJAVUR: 'Cauvery Delta',
-  THIRUVARUR: 'Cauvery Delta',
-  TIRUVARUR: 'Cauvery Delta',
-  NAGAPATTINAM: 'Cauvery Delta',
-  MAYILADUTHURAI: 'Cauvery Delta',
-  TIRUCHIRAPPALLI: 'Cauvery Delta',
-  TRICHY: 'Cauvery Delta',
-  PUDUKKOTTAI: 'Cauvery Delta',
-  KARUR: 'Cauvery Delta',
-  PERAMBALUR: 'Cauvery Delta',
-  ARIYALUR: 'Cauvery Delta',
-  CHENNAI: 'Northern Region',
-  CHENGALPATTU: 'Northern Region',
-  KANCHIPURAM: 'Northern Region',
-  THIRUVALLUR: 'Northern Region',
-  TIRUVALLUR: 'Northern Region',
-  VELLORE: 'Northern Region',
-  RANIPET: 'Northern Region',
-  RANIPPETTAI: 'Northern Region',
-  TIRUPATTUR: 'Northern Region',
-  TIRUPPATTUR: 'Northern Region',
-  TIRUVANNAMALAI: 'Northern Region',
-  VILLUPURAM: 'Northern Region',
-  CUDDALORE: 'Northern Region',
-  KALLAKURICHI: 'Northern Region',
-  KALLAKKURICHI: 'Northern Region',
-};
-
-function resolveRegion(districtName?: string, fallbackRegion?: string): string {
-  if (districtName) {
-    const key = districtName.trim().toUpperCase().replace(/\s+/g, '-');
-    if (TN_DISTRICT_ZONE_MAP[key]) return TN_DISTRICT_ZONE_MAP[key];
-    const plainKey = key.replace(/[^A-Z]/g, '');
-    for (const [k, v] of Object.entries(TN_DISTRICT_ZONE_MAP)) {
-      if (k.replace(/[^A-Z]/g, '') === plainKey) return v;
-    }
-  }
-  if (fallbackRegion) {
-    if (/madurai/i.test(fallbackRegion)) return 'Southern Region';
-    if (/coimbatore/i.test(fallbackRegion)) return 'Western Region';
-    if (/trichy/i.test(fallbackRegion)) return 'Cauvery Delta';
-    if (/chennai/i.test(fallbackRegion)) return 'Northern Region';
-  }
-  return fallbackRegion || 'Other';
 }
 
 const REGION_LABELS: Record<string, { en: string; ta: string }> = {
@@ -164,7 +96,6 @@ function getRainIntensity(mm: number) {
 export default function RainfallPage() {
   const { message } = App.useApp();
   const { messages, locale } = useLanguage();
-  const isTamil = locale === 'ta';
   const r = (messages as any).rainfallPage;
 
   const [selectedDate, setSelectedDate] = useState<string>(() => dayjs().format('YYYY-MM-DD'));
@@ -188,14 +119,14 @@ export default function RainfallPage() {
     setError(null);
     try {
       const url = dateToFetch ? `/api/rainfall?date=${encodeURIComponent(dateToFetch)}` : '/api/rainfall';
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) throw new Error(`Failed to fetch rainfall report (${res.status})`);
       const json: RainfallApiResponse = await res.json();
       if (!json.success) throw new Error(json.error || 'No rainfall data found.');
       setData(json);
-      // On initial load without an explicit date parameter, sync selectedDate to requested or report_date
+      // On initial load without an explicit date parameter, sync selectedDate to latest available report_date
       if (!dateToFetch) {
-        const initialDate = json.requested || json.report_date;
+        const initialDate = json.report_date || json.requested;
         if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)) {
           setSelectedDate(initialDate);
         }
@@ -270,7 +201,7 @@ export default function RainfallPage() {
     if (!dateStr) return '';
     const d = dayjs(dateStr);
     if (!d.isValid()) return dateStr;
-    if (isTamil) {
+    if (locale === 'ta') {
       const monthMap: Record<number, string> = {
         0: 'ஜன', 1: 'பிப்', 2: 'மார்ச்', 3: 'ஏப்',
         4: 'மே', 5: 'ஜூன்', 6: 'ஜூலை', 7: 'ஆக',
@@ -279,7 +210,7 @@ export default function RainfallPage() {
       return `${d.date()} ${monthMap[d.month()] || d.format('MMM')} ${d.year()}`;
     }
     return d.format('DD MMM YYYY');
-  }, [isTamil]);
+  }, [locale]);
 
   const requestedDate = data?.requested || selectedDate;
   const reportDate = data?.report_date;
@@ -302,7 +233,6 @@ export default function RainfallPage() {
   }, [requestedDate]);
 
   const isStaleWarning = Boolean(hasMismatch && isRecentRequest && daysDiff > 1);
-  const isNoDataWarning = Boolean(hasMismatch && !isStaleWarning);
   const showDateWarning = Boolean(!loading && !error && hasMismatch);
 
   const regionCounts = useMemo(() => {
@@ -361,7 +291,7 @@ export default function RainfallPage() {
     >();
 
     filteredStations.forEach((s) => {
-      const distName = isTamil && s.district_ta ? s.district_ta : s.district_en || s.district;
+      const distName = locale === 'ta' && s.district_ta ? s.district_ta : s.district_en || s.district;
       const key = `${s.district_id}-${s.taluk}`;
       const mm = parseFloat(s.mm) || 0;
       const cur = map.get(key);
@@ -399,7 +329,7 @@ export default function RainfallPage() {
         maxStation: v.maxStation,
       }))
       .sort((a, b) => b.avgMm - a.avgMm);
-  }, [filteredStations, isTamil]);
+  }, [filteredStations, locale]);
 
   const kpiStats = useMemo(() => {
     let highestMm = 0;
@@ -411,7 +341,7 @@ export default function RainfallPage() {
       const mm = parseFloat(s.mm) || 0;
       if (mm > highestMm) {
         highestMm = mm;
-        const distName = isTamil && s.district_ta ? s.district_ta : s.district_en || s.district;
+        const distName = locale === 'ta' && s.district_ta ? s.district_ta : s.district_en || s.district;
         highestLabel = `${s.station}, ${distName}`;
       }
       if (mm >= 64.5) heavyCount += 1;
@@ -423,7 +353,7 @@ export default function RainfallPage() {
         const m = Number(d.max) || 0;
         if (m > highestMm) {
           highestMm = m;
-          const distName = isTamil && d.name_ta ? d.name_ta : d.name_en;
+          const distName = locale === 'ta' && d.name_ta ? d.name_ta : d.name_en;
           highestLabel = `${d.max_station || distName}, ${distName}`;
         }
       });
@@ -442,7 +372,7 @@ export default function RainfallPage() {
       heavyCount,
       veryHeavyCount,
     };
-  }, [filteredStations, filteredDistricts, isTamil]);
+  }, [filteredStations, filteredDistricts, locale]);
 
   const maxDistrictAvg = useMemo(
     () => Math.max(1, ...filteredDistricts.map((d) => Number(d.avg) || 0)),
@@ -490,7 +420,7 @@ export default function RainfallPage() {
         render: (_, rec) => (
           <div>
             <span className="font-extrabold text-xs sm:text-sm text-text-main block">
-              {isTamil && rec.name_ta ? rec.name_ta : rec.name_en}
+              {locale === 'ta' && rec.name_ta ? rec.name_ta : rec.name_en}
             </span>
             <span className="text-[11px] text-text-muted">{rec.region}</span>
           </div>
@@ -551,7 +481,7 @@ export default function RainfallPage() {
         ),
       },
     ],
-    [r, isTamil, maxDistrictAvg]
+    [r, locale, maxDistrictAvg]
   );
 
   const talukColumns: ColumnsType<TalukAggregateRow> = useMemo(
@@ -637,7 +567,7 @@ export default function RainfallPage() {
         render: (_, rec) => (
           <div>
             <span className="text-xs font-bold text-text-main block">
-              {isTamil && rec.district_ta ? rec.district_ta : rec.district_en || rec.district}
+              {locale === 'ta' && rec.district_ta ? rec.district_ta : rec.district_en || rec.district}
             </span>
             <span className="text-[11px] text-text-muted">{rec.region}</span>
           </div>
@@ -663,7 +593,7 @@ export default function RainfallPage() {
         },
       },
     ],
-    [r, isTamil]
+    [r, locale]
   );
 
   const shiftDate = (deltaDays: number) => {
@@ -946,7 +876,7 @@ export default function RainfallPage() {
                   : 'text-amber-950 dark:text-amber-100 bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/30'
               }`}
             >
-              {isTamil
+              {locale === 'ta'
                 ? `${formatDisplayDate(reportDate)} ${r.viewDateBtn}`
                 : `${r.viewDateBtn} ${formatDisplayDate(reportDate)}`}
             </button>
@@ -955,116 +885,228 @@ export default function RainfallPage() {
 
         {/* KPI Bento Grid */}
         {!loading && !error && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <SpotlightCard className="glass-panel rounded-2xl border border-border-light p-5 shadow-lg">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-text-muted">
-                  {r.stationsWithRain}
-                </span>
-                <span className="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-500 flex items-center justify-center">
-                  <CloudRain size={15} />
-                </span>
-              </div>
-              <div className="text-2xl sm:text-3xl font-black text-text-main font-mono">
-                <AnimatedCounter value={kpiStats.totalStations} />
-              </div>
-              <span className="text-xs text-text-muted mt-1 block">{r.stationsReporting}</span>
-            </SpotlightCard>
+          <AnimatedContent
+            distance={25}
+            direction="vertical"
+            duration={0.6}
+            ease="back.out(1.2)"
+            stagger={0.05}
+            trigger="mount"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+          >
+            <PlanSummaryReflectiveCard
+              theme="dark"
+              tint="#06b6d4"
+              metalness={0.9}
+              roughness={0.3}
+              blurStrength={6}
+              shine={1}
+              glare={0.5}
+              warp={0.5}
+              bevel={3}
+              radius={20}
+              enableTilt
+              height="100%"
+              className="min-h-[175px] shadow-xl"
+              bodyClassName="border border-white/10 hover:border-cyan-400/50 transition-colors"
+            >
+              <div className="h-full flex flex-col justify-between text-left select-none p-1">
+                <div className="flex items-center justify-between gap-1">
+                  <div className="leading-tight text-left">
+                    <div className="text-[11px] font-bold text-white uppercase tracking-wider">
+                      {r.stationsWithRain}
+                    </div>
+                    <div className="text-[9px] font-mono text-cyan-300 mt-0.5">
+                      {r.stationsReporting}
+                    </div>
+                  </div>
+                  <span className="plan-reflective-card__tile !w-11 !h-11 flex items-center justify-center p-1 overflow-hidden rounded-2xl bg-slate-900/40 border border-white/10 shadow-inner text-cyan-400 shrink-0">
+                    <CloudRain size={18} />
+                  </span>
+                </div>
 
-            <SpotlightCard className="glass-panel rounded-2xl border border-border-light p-5 shadow-lg">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-text-muted">
-                  {r.highestRainfall}
-                </span>
-                <span className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center">
-                  <Droplets size={15} />
-                </span>
+                <div className="my-auto py-2 text-left">
+                  <div className="text-2xl sm:text-3xl font-black text-cyan-400 tracking-tight leading-none font-mono">
+                    <AnimatedCounter value={kpiStats.totalStations} />
+                  </div>
+                  <div className="text-[11px] text-slate-300 mt-1 font-medium">
+                    {r.stationsReporting}
+                  </div>
+                </div>
               </div>
-              <div className="text-2xl sm:text-3xl font-black text-cyan-600 dark:text-cyan-400 font-mono">
-                <AnimatedCounter value={kpiStats.highestMm} decimals={1} /> mm
-              </div>
-              <span className="text-xs text-text-muted mt-1 block truncate">
-                {kpiStats.highestLabel}
-              </span>
-            </SpotlightCard>
+            </PlanSummaryReflectiveCard>
 
-            <SpotlightCard className="glass-panel rounded-2xl border border-border-light p-5 shadow-lg">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-text-muted">
-                  {r.districtsWithRain}
-                </span>
-                <span className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
-                  <MapPin size={15} />
-                </span>
-              </div>
-              <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                <AnimatedCounter value={kpiStats.totalDistricts} />
-              </div>
-              <span className="text-xs text-text-muted mt-1 block">
-                {selectedRegion === 'all'
-                  ? r.tamilNadu
-                  : (locale === 'ta' && REGION_LABELS[selectedRegion]?.ta
-                      ? REGION_LABELS[selectedRegion].ta
-                      : (REGION_LABELS[selectedRegion]?.en || selectedRegion))}
-              </span>
-            </SpotlightCard>
+            <PlanSummaryReflectiveCard
+              theme="dark"
+              tint="#0ea5e9"
+              metalness={0.9}
+              roughness={0.3}
+              blurStrength={6}
+              shine={1}
+              glare={0.5}
+              warp={0.5}
+              bevel={3}
+              radius={20}
+              enableTilt
+              height="100%"
+              className="min-h-[175px] shadow-xl"
+              bodyClassName="border border-white/10 hover:border-sky-400/50 transition-colors"
+            >
+              <div className="h-full flex flex-col justify-between text-left select-none p-1">
+                <div className="flex items-center justify-between gap-1">
+                  <div className="leading-tight text-left">
+                    <div className="text-[11px] font-bold text-white uppercase tracking-wider">
+                      {r.highestRainfall}
+                    </div>
+                    <div className="text-[9px] font-mono text-sky-300 mt-0.5 truncate max-w-[130px]">
+                      {kpiStats.highestLabel}
+                    </div>
+                  </div>
+                  <span className="plan-reflective-card__tile !w-11 !h-11 flex items-center justify-center p-1 overflow-hidden rounded-2xl bg-slate-900/40 border border-white/10 shadow-inner text-sky-400 shrink-0">
+                    <Droplets size={18} />
+                  </span>
+                </div>
 
-            <SpotlightCard className="glass-panel rounded-2xl border border-border-light p-5 shadow-lg">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-text-muted">
-                  {r.heavyRainStations}
-                </span>
-                <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
-                  <AlertTriangle size={15} />
-                </span>
+                <div className="my-auto py-2 text-left">
+                  <div className="text-2xl sm:text-3xl font-black text-sky-400 tracking-tight leading-none font-mono">
+                    <AnimatedCounter value={kpiStats.highestMm} decimals={1} /> <span className="text-lg text-slate-300 font-sans">mm</span>
+                  </div>
+                  <div className="text-[11px] text-slate-300 mt-1 font-medium truncate">
+                    {kpiStats.highestLabel}
+                  </div>
+                </div>
               </div>
-              <div className="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 font-mono">
-                <AnimatedCounter value={kpiStats.heavyCount} />
+            </PlanSummaryReflectiveCard>
+
+            <PlanSummaryReflectiveCard
+              theme="dark"
+              tint="#10b981"
+              metalness={0.9}
+              roughness={0.3}
+              blurStrength={6}
+              shine={1}
+              glare={0.5}
+              warp={0.5}
+              bevel={3}
+              radius={20}
+              enableTilt
+              height="100%"
+              className="min-h-[175px] shadow-xl"
+              bodyClassName="border border-white/10 hover:border-emerald-400/50 transition-colors"
+            >
+              <div className="h-full flex flex-col justify-between text-left select-none p-1">
+                <div className="flex items-center justify-between gap-1">
+                  <div className="leading-tight text-left">
+                    <div className="text-[11px] font-bold text-white uppercase tracking-wider">
+                      {r.districtsWithRain}
+                    </div>
+                    <div className="text-[9px] font-mono text-emerald-300 mt-0.5 truncate max-w-[130px]">
+                      {selectedRegion === 'all'
+                        ? r.tamilNadu
+                        : (locale === 'ta' && REGION_LABELS[selectedRegion]?.ta
+                            ? REGION_LABELS[selectedRegion].ta
+                            : (REGION_LABELS[selectedRegion]?.en || selectedRegion))}
+                    </div>
+                  </div>
+                  <span className="plan-reflective-card__tile !w-11 !h-11 flex items-center justify-center p-1 overflow-hidden rounded-2xl bg-slate-900/40 border border-white/10 shadow-inner text-emerald-400 shrink-0">
+                    <MapPin size={18} />
+                  </span>
+                </div>
+
+                <div className="my-auto py-2 text-left">
+                  <div className="text-2xl sm:text-3xl font-black text-emerald-400 tracking-tight leading-none font-mono">
+                    <AnimatedCounter value={kpiStats.totalDistricts} />
+                  </div>
+                  <div className="text-[11px] text-slate-300 mt-1 font-medium truncate">
+                    {selectedRegion === 'all'
+                      ? r.tamilNadu
+                      : (locale === 'ta' && REGION_LABELS[selectedRegion]?.ta
+                          ? REGION_LABELS[selectedRegion].ta
+                          : (REGION_LABELS[selectedRegion]?.en || selectedRegion))}
+                  </div>
+                </div>
               </div>
-              <span className="text-xs text-text-muted mt-1 block">
-                {r.heavyRainNote} • {kpiStats.veryHeavyCount} {r.veryHeavyNote}
-              </span>
-            </SpotlightCard>
-          </div>
+            </PlanSummaryReflectiveCard>
+
+            <PlanSummaryReflectiveCard
+              theme="dark"
+              tint="#f59e0b"
+              metalness={0.9}
+              roughness={0.3}
+              blurStrength={6}
+              shine={1}
+              glare={0.5}
+              warp={0.5}
+              bevel={3}
+              radius={20}
+              enableTilt
+              height="100%"
+              className="min-h-[175px] shadow-xl"
+              bodyClassName="border border-white/10 hover:border-amber-400/50 transition-colors"
+            >
+              <div className="h-full flex flex-col justify-between text-left select-none p-1">
+                <div className="flex items-center justify-between gap-1">
+                  <div className="leading-tight text-left">
+                    <div className="text-[11px] font-bold text-white uppercase tracking-wider">
+                      {r.heavyRainStations}
+                    </div>
+                    <div className="text-[9px] font-mono text-amber-300 mt-0.5">
+                      
+                      ≥ 64.5 mm
+                    </div>
+                  </div>
+                  <span className="plan-reflective-card__tile !w-11 !h-11 flex items-center justify-center p-1 overflow-hidden rounded-2xl bg-slate-900/40 border border-white/10 shadow-inner text-amber-400 shrink-0">
+                    <AlertTriangle size={18} />
+                  </span>
+                </div>
+
+                <div className="my-auto py-2 text-left">
+                  <div className="text-2xl sm:text-3xl font-black text-amber-400 tracking-tight leading-none font-mono">
+                    <AnimatedCounter value={kpiStats.heavyCount} />
+                  </div>
+                  <div className="text-[11px] text-slate-300 mt-1 font-medium truncate">
+                    {r.heavyRainNote} • {kpiStats.veryHeavyCount} {r.veryHeavyNote}
+                  </div>
+                </div>
+              </div>
+            </PlanSummaryReflectiveCard>
+          </AnimatedContent>
         )}
 
         {/* Filter Pills + View Level Tabs + Cards/Table Switch */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setSelectedRegion('all')}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${selectedRegion === 'all'
-                ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-sm font-extrabold'
-                : 'glass-panel border-border-light text-text-secondary hover:text-text-main'
-                }`}
-            >
-              {r.allRegions} ({districts.length})
-            </button>
-
-            {regionCounts.map((rc) => {
-              const labelObj = REGION_LABELS[rc.region];
-              const displayName = isTamil && labelObj?.ta ? labelObj.ta : (labelObj?.en || rc.region);
-              return (
-                <button
-                  key={rc.region}
-                  type="button"
-                  onClick={() => setSelectedRegion(rc.region)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${selectedRegion === rc.region
-                    ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-sm font-extrabold'
-                    : 'glass-panel border-border-light text-text-secondary hover:text-text-main'
-                    }`}
-                >
-                  {displayName} ({rc.count})
-                </button>
-              );
-            })}
+            <GooeyTabNav
+              items={[
+                { key: 'all', label: `${r.allRegions} (${districts.length})` },
+                ...regionCounts.map((rc) => {
+                  const labelObj = REGION_LABELS[rc.region];
+                  const displayName = locale === 'ta' && labelObj?.ta ? labelObj.ta : (labelObj?.en || rc.region);
+                  return { key: rc.region, label: `${displayName} (${rc.count})` };
+                }),
+              ]}
+              activeIndex={
+                selectedRegion === 'all'
+                  ? 0
+                  : Math.max(
+                      0,
+                      regionCounts.findIndex((rc) => rc.region === selectedRegion) + 1
+                    )
+              }
+              onChange={(idx, item) => {
+                setSelectedRegion(idx === 0 ? 'all' : String(item.key || 'all'));
+                setSelectedDistrictFilter(null);
+                setViewTab('stations');
+              }}
+              sticky={false}
+              size="sm"
+            />
 
             {selectedDistrictFilter && (
               <button
                 type="button"
                 onClick={() => setSelectedDistrictFilter(null)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 cursor-pointer hover:bg-emerald-500/30 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 cursor-pointer hover:bg-emerald-500/30 transition-colors"
                 title={r.clearDistrictFilter}
               >
                 <span>{selectedDistrictFilter.name}</span>
@@ -1075,55 +1117,29 @@ export default function RainfallPage() {
 
           <div className="flex flex-wrap items-center gap-2.5 self-start xl:self-auto">
             {/* Level Switcher: Districts | Taluks | Stations */}
-            <div className="inline-flex items-center p-1 rounded-xl glass-panel border border-border-light shadow-sm">
-              {[
-                { id: 'districts' as const, label: r.tabDistricts },
-                { id: 'taluks' as const, label: r.tabTaluks },
-                { id: 'stations' as const, label: r.tabStations },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setViewTab(t.id)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewTab === t.id
-                    ? 'bg-cyan-500 text-slate-950 shadow-sm font-extrabold'
-                    : 'text-text-secondary hover:text-text-main'
-                    }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <GooeyTabNav
+              items={[
+                { label: r.tabDistricts },
+                { label: r.tabTaluks },
+                { label: r.tabStations },
+              ]}
+              activeIndex={viewTab === 'districts' ? 0 : viewTab === 'taluks' ? 1 : 2}
+              onChange={(idx) => setViewTab(idx === 0 ? 'districts' : idx === 1 ? 'taluks' : 'stations')}
+              sticky={false}
+              size="sm"
+            />
 
             {/* Display Mode Switcher: Cards | Table */}
-            <div
-              role="group"
-              aria-label="Rainfall View Mode"
-              className="inline-flex items-center p-1 rounded-xl glass-panel border border-border-light shadow-sm"
-            >
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'cards'
-                  ? 'bg-cyan-500 text-slate-950 shadow-sm font-extrabold'
-                  : 'text-text-secondary hover:text-text-main'
-                  }`}
-              >
-                <LayoutGrid size={13} />
-                <span>Cards</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${viewMode === 'table'
-                  ? 'bg-cyan-500 text-slate-950 shadow-sm font-extrabold'
-                  : 'text-text-secondary hover:text-text-main'
-                  }`}
-              >
-                <TableList size={13} />
-                <span>Table</span>
-              </button>
-            </div>
+            <GooeyTabNav
+              items={[
+                { label: 'Cards', icon: <LayoutGrid size={13} /> },
+                { label: 'Table', icon: <TableList size={13} /> },
+              ]}
+              activeIndex={viewMode === 'cards' ? 0 : 1}
+              onChange={(idx) => setViewMode(idx === 0 ? 'cards' : 'table')}
+              sticky={false}
+              size="sm"
+            />
           </div>
         </div>
 
@@ -1169,17 +1185,14 @@ export default function RainfallPage() {
                         100,
                         Math.round(((Number(rec.avg) || 0) / maxDistrictAvg) * 100)
                       );
-                      const distLabel = isTamil && rec.name_ta ? rec.name_ta : rec.name_en;
+                      const distLabel = locale === 'ta' && rec.name_ta ? rec.name_ta : rec.name_en;
                       const isSelected = selectedDistrictFilter?.id === String(rec.district_id);
                       return (
                         <ReflectiveCard
                           key={rec.district_id}
                           onClick={() => {
-                            setSelectedDistrictFilter((prev) =>
-                              prev?.id === String(rec.district_id)
-                                ? null
-                                : { id: String(rec.district_id), name: distLabel }
-                            );
+                            setSelectedDistrictFilter({ id: String(rec.district_id), name: distLabel });
+                            setViewTab('stations');
                           }}
                           tiltStrength={9}
                           radius={24}
@@ -1327,7 +1340,7 @@ export default function RainfallPage() {
                       const intensity = getRainIntensity(mm);
                       const pct = Math.min(100, Math.round((mm / maxStationMm) * 100));
                       const distName =
-                        isTamil && st.district_ta ? st.district_ta : st.district_en || st.district;
+                        locale === 'ta' && st.district_ta ? st.district_ta : st.district_en || st.district;
                       return (
                         <ReflectiveCard
                           key={`${st.district_id}-${st.sl_no}-${st.station}-${idx}`}
@@ -1414,7 +1427,7 @@ export default function RainfallPage() {
                   className="reservoirs-table"
                   locale={{ emptyText: r.noDataText }}
                   onRow={(rec) => {
-                    const distLabel = isTamil && rec.name_ta ? rec.name_ta : rec.name_en;
+                    const distLabel = locale === 'ta' && rec.name_ta ? rec.name_ta : rec.name_en;
                     const isSelected = selectedDistrictFilter?.id === String(rec.district_id);
                     return {
                       onClick: () => {

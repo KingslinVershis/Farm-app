@@ -1,12 +1,14 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Check, Copy, ShieldCheck, ArrowLeft } from '@/components/icons/FlaticonIcons';
-import { message } from 'antd';
+import { App } from 'antd';
+import { verifyAuthenticatedRedirect } from '@/lib/clientUser';
 
 function CopyOtpContent() {
+  const { message } = App.useApp();
   const searchParams = useSearchParams();
   const code = (searchParams.get('code') || '').replace(/\D/g, '').slice(0, 6);
   const [copied, setCopied] = useState(false);
@@ -34,6 +36,14 @@ function CopyOtpContent() {
       }
     }
   };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    verifyAuthenticatedRedirect(() => {
+      window.location.replace('/');
+    }, controller.signal);
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (code) {

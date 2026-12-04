@@ -2,23 +2,26 @@ import { NextRequest, NextResponse } from "next/server";
 import { pool } from '@/lib/db';
 import bcrypt from "bcryptjs";
 import { validateUserEmail } from "@/lib/emailValidator";
-import { issueOtpCode, verifyOtpCode, deleteOtpCode } from "@/lib/otpStore";
+import {
+    issueOtpCode,
+    verifyOtpCode,
+    deleteOtpCode,
+    savePendingSignup,
+    getPendingSignup,
+    deletePendingSignup,
+} from "@/lib/otpStore";
 import { sendVerificationOtpEmail } from "@/lib/mailer";
 
 export async function POST(request: NextRequest) {
     try {
         const res = await request.json();
-        const { username, email, password, otp } = res;
-        if (!username || !email || !password) {
-            return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
+        const { username, email, password, otp, resend } = res;
+        if (!email) {
+            return NextResponse.json({ success: false, error: 'Missing required email address' }, { status: 400 });
         }
 
         const cleanEmail = String(email).trim().toLowerCase();
-        const cleanUsername = String(username).trim();
-
-        if (String(password).length < 6) {
-            return NextResponse.json({ success: false, error: 'Password must be at least 6 characters long' }, { status: 400 });
-        }
+        let cleanUsername = username ? String(username).trim() : '';
 
         // Ensure email is not already registered before sending OTP or creating account
         const existingUser = await pool.query(
@@ -32,16 +35,36 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Step 1: Validate email via MX/SMTP check & send 6-digit OTP email
+        // Step 1 (or Resend): Validate & send 6-digit OTP email
         if (!otp) {
-            const validationResult = await validateUserEmail(cleanEmail);
+            let passwordHash = '';
 
-            if (!validationResult.valid) {
-                return NextResponse.json({
-                    success: false,
-                    error: validationResult.error || 'Invalid email address',
-                    reason: validationResult.reason
-                }, { status: 400 });
+            if (cleanUsername && password) {
+                if (String(password).length < 6) {
+                    return NextResponse.json({ success: false, error: 'Password must be at least 6 characters long' }, { status: 400 });
+                }
+                const validationResult = await validateUserEmail(cleanEmail);
+                if (!validationResult.valid) {
+                    return NextResponse.json({
+                        success: false,
+                        error: validationResult.error || 'Invalid email address',
+                        reason: validationResult.reason
+                    }, { status: 400 });
+                }
+                passwordHash = await bcrypt.hash(String(password), 12);
+                await savePendingSignup(cleanEmail, cleanUsername, passwordHash);
+            } else if (resend) {
+                const pending = await getPendingSignup(cleanEmail);
+                if (!pending) {
+                    return NextResponse.json(
+                        { success: false, error: 'Pending registration expired. Please fill out the sign up form again.' },
+                        { status: 400 }
+                    );
+                }
+                cleanUsername = pending.username;
+                await savePendingSignup(cleanEmail, pending.username, pending.password_hash);
+            } else {
+                return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
             }
 
             const { code, ttlSeconds } = await issueOtpCode(cleanEmail, 'signup');
@@ -70,7 +93,26 @@ export async function POST(request: NextRequest) {
             }, { status: 200 });
         }
 
-        // Step 2: Verify 6-digit OTP and create account
+        // Step 2: Resolve registration details (from request body or pending_signups for email Auto-Fill tab)
+        let resolvedPasswordHash = '';
+        if (cleanUsername && password) {
+            if (String(password).length < 6) {
+                return NextResponse.json({ success: false, error: 'Password must be at least 6 characters long' }, { status: 400 });
+            }
+            resolvedPasswordHash = await bcrypt.hash(String(password), 12);
+        } else {
+            const pending = await getPendingSignup(cleanEmail);
+            if (!pending) {
+                return NextResponse.json(
+                    { success: false, error: 'Pending registration expired or missing details. Please fill out the sign up form again.' },
+                    { status: 400 }
+                );
+            }
+            cleanUsername = pending.username;
+            resolvedPasswordHash = pending.password_hash;
+        }
+
+        // Verify 6-digit OTP and create account
         const otpCheck = await verifyOtpCode({
             email: cleanEmail,
             purpose: 'signup',
@@ -85,10 +127,10 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const hashPassword = await bcrypt.hash(password, 12);
         await pool.query(`INSERT INTO users_table (username,email,password)
-            VALUES ($1,$2,$3) RETURNING id, username, email, role, created_at`, [cleanUsername, cleanEmail, hashPassword]);
-            
+            VALUES ($1,$2,$3) RETURNING id, username, email, role, created_at`, [cleanUsername, cleanEmail, resolvedPasswordHash]);
+        await deletePendingSignup(cleanEmail);
+
         return NextResponse.json({ success: true, message: 'User created successfully' }, { status: 201 });
     }
     catch (err: any) {

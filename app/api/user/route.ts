@@ -1,16 +1,69 @@
 import { NextRequest, NextResponse } from "next/server";
-import { pool } from '@/lib/db';
+import { pool, ensureUserImageColumn } from '@/lib/db';
 import { getServerAuthenticatedUser as getAuthenticatedUser } from '@/lib/serverAuth';
 import {
   FormattedUserDetails,
   FormattedPlanRecord,
-  formatDisplayDate,
   formatToNestedExpenseMap,
   calculateTotalsFromNested,
   mapRowToPlanRecord,
 } from '@/lib/fertilizer/calc';
 
 export type { FormattedUserDetails, FormattedPlanRecord };
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  Pragma: 'no-cache',
+  Expires: '0',
+};
+
+let cultivationColumnTypePromise: Promise<'jsonb' | 'text'> | null = null;
+
+/**
+ * Ensures cultivation_plans exists and detects whether `cultivation` is stored as JSONB
+ * (created by older Neon migrations) or TEXT so writes never fail with 22P02.
+ */
+async function ensureCultivationPlansSchema(): Promise<'jsonb' | 'text'> {
+  if (!cultivationColumnTypePromise) {
+    cultivationColumnTypePromise = (async () => {
+      const colRes = await pool.query(
+        `SELECT data_type
+         FROM information_schema.columns
+         WHERE table_schema = 'public'
+           AND table_name = 'cultivation_plans'
+           AND column_name = 'cultivation'
+         LIMIT 1`
+      );
+
+      if (colRes.rows.length > 0) {
+        return colRes.rows[0].data_type === 'jsonb' ? 'jsonb' : 'text';
+      }
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS cultivation_plans (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          updated_at TIMESTAMPTZ DEFAULT NOW(),
+          is_completed BOOLEAN DEFAULT FALSE,
+          cultivation TEXT DEFAULT 'paddy',
+          user_details JSONB,
+          expense_map JSONB,
+          totals JSONB
+        );
+      `);
+      return 'text';
+    })().catch((err) => {
+      cultivationColumnTypePromise = null;
+      throw err;
+    });
+  }
+
+  return cultivationColumnTypePromise;
+}
 
 /**
  * GET /api/user
@@ -41,37 +94,38 @@ export async function GET(request: NextRequest) {
       district: '',
       city: '',
       address: '',
-      avatar_url: '',
+      user_image: '',
       phone_nun: '',
       phone_number: '',
       createdAt: null as any,
       updatedAt: null as any,
     };
 
+    // Ensure schema columns/tables are ready before querying concurrently
+    await Promise.all([
+      ensureCultivationPlansSchema(),
+      ensureUserImageColumn().catch(() => {}),
+    ]);
+
     // Fetch user profile and fertilizer plans concurrently
     const [userQueryRes, plansQueryRes] = await Promise.all([
       pool
         .query(
           `SELECT id, username, email, role, isactive, theme, language, created_at, updated_at,
-                  state, district, city, address, avatar_url,
+                  state, district, city, address, user_image,
                   COALESCE(phone_nun, phone_number) as phone_nun,
                   COALESCE(phone_nun, phone_number) as phone_number
-           FROM users_table WHERE id = $1`,
+           FROM users_table WHERE id::text = $1`,
           [userId]
         )
         .catch((dbErr) => {
           console.warn('[UserAPI] Failed to fetch user profile from DB:', dbErr);
           return null;
         }),
-      pool
-        .query(
-          'SELECT id, created_at, updated_at, is_completed, cultivation, user_details, expense_map, totals FROM cultivation_plans WHERE user_id = $1 ORDER BY updated_at DESC',
-          [userId]
-        )
-        .catch((planErr) => {
-          console.warn('[UserAPI] Failed to fetch user plans from DB:', planErr);
-          return null;
-        }),
+      pool.query(
+        'SELECT id, created_at, updated_at, is_completed, cultivation, user_details, expense_map, totals FROM cultivation_plans WHERE user_id::text = $1 ORDER BY updated_at DESC',
+        [userId]
+      ),
     ]);
 
     if (userQueryRes && userQueryRes.rows.length > 0) {
@@ -88,7 +142,7 @@ export async function GET(request: NextRequest) {
         district: u.district || '',
         city: u.city || '',
         address: u.address || '',
-        avatar_url: u.avatar_url || '',
+        user_image: u.user_image || '',
         phone_nun: u.phone_nun || u.phone_number || '',
         phone_number: u.phone_nun || u.phone_number || '',
         createdAt: u.created_at,
@@ -96,19 +150,21 @@ export async function GET(request: NextRequest) {
       };
     }
 
-    const userPlans: FormattedPlanRecord[] = plansQueryRes
-      ? plansQueryRes.rows.map(mapRowToPlanRecord)
-      : [];
+    const userPlans: FormattedPlanRecord[] = plansQueryRes.rows.map(mapRowToPlanRecord);
 
-    return NextResponse.json({
-      success: true,
-      user: userDetails,
-      plans: userPlans,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        user: userDetails,
+        plans: userPlans,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err: any) {
+    console.error('[UserAPI GET error]:', err);
     return NextResponse.json(
       { success: false, error: err?.message || 'Server error' },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }
@@ -173,50 +229,95 @@ export async function POST(request: NextRequest) {
       netProfit: finalNetProfit,
     };
 
-    const upsertQuery = `
-      INSERT INTO cultivation_plans (
-        id, user_id, created_at, updated_at, is_completed, cultivation, user_details, expense_map, totals
-      ) VALUES (
-        COALESCE($1, (
-          SELECT (COALESCE(MAX(CASE WHEN id ~ '^[0-9]+$' THEN id::bigint ELSE 0 END), 0) + 1)::text
-          FROM cultivation_plans
-        )),
-        $2, NOW(), NOW(), $3, $4, $5, $6, $7
-      )
-      ON CONFLICT (id) DO UPDATE SET
-        user_id = EXCLUDED.user_id,
-        updated_at = NOW(),
-        is_completed = EXCLUDED.is_completed,
-        cultivation = EXCLUDED.cultivation,
-        user_details = EXCLUDED.user_details,
-        expense_map = EXCLUDED.expense_map,
-        totals = EXCLUDED.totals
-      RETURNING *;
-    `;
+    const cultivationColType = await ensureCultivationPlansSchema();
+    const cultivationName = typeof cultivation === 'string' && cultivation.trim() ? cultivation.trim() : 'paddy';
+    const cultivationValue =
+      cultivationColType === 'jsonb' ? JSON.stringify(cultivationName) : cultivationName;
 
-    const dbRes = await pool.query(upsertQuery, [
-      id && typeof id === 'string' && id.trim() !== '' ? id.trim() : null,
-      userId,
-      Boolean(isCompleted),
-      cultivation,
-      JSON.stringify(cleanUserDetails),
-      JSON.stringify(nestedExpenseMap),
-      JSON.stringify(planTotals),
-    ]);
+    const incomingId = typeof id === 'string' && id.trim() !== '' ? id.trim() : null;
+    const serializedUserDetails = JSON.stringify(cleanUserDetails);
+    const serializedExpenseMap = JSON.stringify(nestedExpenseMap);
+    const serializedTotals = JSON.stringify(planTotals);
 
-    const row = dbRes.rows[0];
+    let row: any = null;
+    if (incomingId) {
+      const updateRes = await pool.query(
+        `UPDATE cultivation_plans
+         SET
+           updated_at = NOW(),
+           is_completed = $3,
+           cultivation = $4,
+           user_details = $5,
+           expense_map = $6,
+           totals = $7
+         WHERE id = $1 AND user_id::text = $2
+         RETURNING *;`,
+        [
+          incomingId,
+          userId,
+          Boolean(isCompleted),
+          cultivationValue,
+          serializedUserDetails,
+          serializedExpenseMap,
+          serializedTotals,
+        ]
+      );
+      if (updateRes.rows.length > 0) {
+        row = updateRes.rows[0];
+      }
+    }
+
+    if (!row) {
+      // Never overwrite another user's plan if incomingId collides or doesn't belong to this user;
+      // allocate a fresh sequential id safely with retry on concurrent unique violation.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const insertRes = await pool.query(
+            `INSERT INTO cultivation_plans (
+              id, user_id, created_at, updated_at, is_completed, cultivation, user_details, expense_map, totals
+            ) VALUES (
+              (
+                SELECT (COALESCE(MAX(CASE WHEN id ~ '^[0-9]+$' THEN id::bigint ELSE 0 END), 0) + 1)::text
+                FROM cultivation_plans
+              ),
+              $1, NOW(), NOW(), $2, $3, $4, $5, $6
+            )
+            RETURNING *;`,
+            [
+              userId,
+              Boolean(isCompleted),
+              cultivationValue,
+              serializedUserDetails,
+              serializedExpenseMap,
+              serializedTotals,
+            ]
+          );
+          row = insertRes.rows[0];
+          break;
+        } catch (insertErr: any) {
+          if (insertErr?.code === '23505' && attempt < 2) {
+            continue;
+          }
+          throw insertErr;
+        }
+      }
+    }
+
     const planRecord = mapRowToPlanRecord(row);
 
-    return NextResponse.json({
-      success: true,
-      message: id ? 'Plan updated' : 'Plan created',
-      data: planRecord,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        message: incomingId && row?.id === incomingId ? 'Plan updated' : 'Plan created',
+        data: planRecord,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err: any) {
     console.error('[UserAPI POST error]:', err);
     return NextResponse.json(
       { success: false, error: err?.message || 'Failed to save plan' },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }
@@ -239,15 +340,18 @@ export async function DELETE(request: NextRequest) {
     }
 
     await pool.query(
-      'DELETE FROM cultivation_plans WHERE id = $1 AND user_id = $2',
-      [id, authUser.id]
+      'DELETE FROM cultivation_plans WHERE id = $1 AND user_id::text = $2',
+      [id, String(authUser.id)]
     );
 
-    return NextResponse.json({ success: true, message: 'Plan deleted' });
+    return NextResponse.json(
+      { success: true, message: 'Plan deleted' },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || 'Failed to delete plan' },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

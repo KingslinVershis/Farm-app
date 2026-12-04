@@ -22,7 +22,6 @@ import { ConfigProvider, theme as antdTheme } from 'antd';
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('dark');
-  const [mounted, setMounted] = useState<boolean>(false);
 
   const applyTheme = (t: Theme) => {
     if (typeof document !== 'undefined') {
@@ -38,7 +37,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    setMounted(true);
     try {
       const saved = (localStorage.getItem('farmhub_theme') || localStorage.getItem('agripulse_theme')) as Theme;
       if (saved === 'dark' || saved === 'light') {
@@ -54,7 +52,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const isPublicRoute = () =>
     typeof window !== 'undefined' &&
-    ['/signin', '/signup', '/forgot-password'].some(
+    ['/signin', '/signup', '/forgot-password', '/copy-otp'].some(
       (route) => window.location.pathname === route || window.location.pathname.startsWith(`${route}/`)
     );
 

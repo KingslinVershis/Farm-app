@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { isUserLoggedInClientSide } from '@/lib/clientUser';
 
 interface LoginVideoLoaderProps {
   open: boolean;
@@ -39,6 +40,16 @@ export function LoginVideoLoader({ open }: LoginVideoLoaderProps) {
         // Autoplay policy fallback
       });
     }
+
+    if (!open) return;
+    // Safety watchdog: ensure loader never hangs indefinitely if navigation stalls after auth
+    const safetyTimer = setTimeout(() => {
+      if (typeof window !== 'undefined' && isUserLoggedInClientSide()) {
+        const redirectUrl = new URLSearchParams(window.location.search).get('redirect') || '/';
+        window.location.replace(redirectUrl);
+      }
+    }, 12000);
+    return () => clearTimeout(safetyTimer);
   }, [open]);
 
   if (!mounted || !open) return null;

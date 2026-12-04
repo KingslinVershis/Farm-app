@@ -28,8 +28,7 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
   onDeletePlan,
   onCreateNewRecord,
 }) => {
-  const { messages, locale } = useLanguage();
-  const isTamil = locale === 'ta';
+  const { messages } = useLanguage();
   const t = messages.fertilizer;
 
   // 3D Paper Crumple Trash Action State
@@ -54,8 +53,8 @@ export const SavedRecordsView: React.FC<SavedRecordsViewProps> = ({
   // Generate SVG Data URL for the dragged card texture
   const activeCardSvgUrl = useMemo(() => {
     if (!draggingPlan) return '';
-    return generateCardSvgDataUrl(draggingPlan, draggingIndex, savedPlans.length, isTamil);
-  }, [draggingPlan, draggingIndex, savedPlans.length, isTamil]);
+    return generateCardSvgDataUrl(draggingPlan, draggingIndex, savedPlans.length);
+  }, [draggingPlan, draggingIndex, savedPlans.length]);
 
   // Start Hold & Drag handler
   const handleStartHoldDrag = useCallback(

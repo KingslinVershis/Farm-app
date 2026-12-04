@@ -159,7 +159,6 @@ export const Step3PhaseExpenses: React.FC<Step3PhaseExpensesProps> = ({
   allPhasesComplete = true,
 }) => {
   const { messages, locale } = useLanguage();
-  const isTamil = locale === 'ta';
   const router = useRouter();
   const { message } = App.useApp();
   const t = messages.fertilizer;
@@ -195,7 +194,7 @@ export const Step3PhaseExpenses: React.FC<Step3PhaseExpensesProps> = ({
     );
     const missingLabel = missingTask ? getTaskMeta(missingTask).name : '';
     message.warning(
-      isTamil
+      locale === 'ta'
         ? `${pMeta.month} விவரங்களை முழுமையாக நிரப்பவும்${missingLabel ? `: ${missingLabel}` : ''}`
         : `Please fill values for all required tasks in ${pMeta.month} first${missingLabel ? ` (${missingLabel})` : ''}.`
     );
@@ -233,10 +232,8 @@ export const Step3PhaseExpenses: React.FC<Step3PhaseExpensesProps> = ({
 
     // 2. Reset vertical page scroll so the newly selected phase table begins at the top
     if (phaseTableWrapperRef.current) {
-      const stickyNav = document.querySelector('.fertilizer-step-scope .md\\:sticky') as HTMLElement | null;
-      const navHeight = stickyNav ? stickyNav.getBoundingClientRect().height : 140;
       const topbarOffset = 70;
-      const totalOffset = navHeight + topbarOffset + 16;
+      const totalOffset = topbarOffset + 16;
 
       const rect = phaseTableWrapperRef.current.getBoundingClientRect();
       const targetY = rect.top + window.pageYOffset - totalOffset;
@@ -249,9 +246,9 @@ export const Step3PhaseExpenses: React.FC<Step3PhaseExpensesProps> = ({
   }, [activePhaseIndex]);
 
   return (
-    <div className="animate-fade-in pb-36 sm:pb-48">
-      {/* Sticky Header & 5-Phases Navigator — pinned on desktop/tablet */}
-      <div className="hidden md:block relative md:sticky md:top-[70px] z-20 mb-6 glass-panel border border-white/10 px-3.5 py-3.5 rounded-2xl shadow-2xl transition-all">
+    <div className="animate-fade-in pb-14 md:pb-20">
+      {/* Header & 5-Phases Navigator */}
+      <div className="hidden md:block relative z-20 mb-6 glass-panel border border-white/10 px-3.5 py-3.5 rounded-2xl shadow-2xl transition-all">
         {/* Header & View Switcher */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-3">
           <div>
@@ -377,7 +374,7 @@ export const Step3PhaseExpenses: React.FC<Step3PhaseExpensesProps> = ({
         <div className="hidden md:block">
           <div
             ref={phaseTableWrapperRef}
-            className="rounded-2xl glass-table-panel border border-border-light overflow-hidden shadow-2xl mb-8"
+            className="rounded-2xl glass-table-panel border border-border-light overflow-hidden shadow-2xl mb-2"
           >
             {/* Phase Banner */}
             <div
@@ -578,7 +575,7 @@ export const Step3PhaseExpenses: React.FC<Step3PhaseExpensesProps> = ({
 
       {/* VIEW MODE 2: ALL PHASES EXPENSES TABLE */}
       {viewMode === 'all' && (
-        <div className="hidden md:block space-y-6 mb-8">
+        <div className="hidden md:block space-y-6 mb-2">
           {currentPhases.map((phase, phaseIdx) => {
             const pMeta = getPhaseMeta(phase);
             const isPhaseLocked = phaseIdx > highestUnlockedPhaseIndex;

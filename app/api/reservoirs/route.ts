@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerAuthenticatedUser, clearAuthCookies } from '@/lib/serverAuth';
+import { fetchLiveWithRetry, loadLiveGovSnapshot, saveLiveGovSnapshot } from '@/lib/liveGovCache';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+export const maxDuration = 30;
 
 export interface ReservoirRecord {
   id: string;
@@ -97,7 +102,7 @@ export async function GET(request: NextRequest) {
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return NextResponse.json(cached.data, {
       headers: {
-        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
         'X-Cache': 'HIT',
       },
     });
@@ -109,21 +114,19 @@ export async function GET(request: NextRequest) {
     : 'https://tnagriculture.in/Agritech_new/home/reservoir_data';
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 7000); // 7s timeout
-
-    const res = await fetch(targetUrl, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-        Accept: 'application/json, text/plain, */*',
-        'Accept-Language': 'en-US,en;q=0.9',
+    const res = await fetchLiveWithRetry(
+      targetUrl,
+      {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+          Accept: 'application/json, text/plain, */*',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
       },
-      next: { revalidate: 300 }, // Cache on edge/Next for 5 minutes
-    });
-
-    clearTimeout(timeout);
+      15000,
+      1
+    );
 
     if (!res.ok) {
       throw new Error(`External API responded with status ${res.status}`);
@@ -228,24 +231,34 @@ export async function GET(request: NextRequest) {
       reservoirs,
     };
 
-    // Store in-memory cache for fast repeated visits & instant page transitions
+    // Store in RAM and persist live snapshot in Postgres
     reservoirCache.set(cacheKey, { data: payload, timestamp: Date.now() });
+    await saveLiveGovSnapshot(`reservoirs:${cacheKey}`, payload, payload.date);
 
     return NextResponse.json(payload, {
       headers: {
-        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
         'X-Cache': 'MISS',
       },
     });
   } catch (error: any) {
     console.error('Error fetching reservoir data from tnagriculture.in:', error);
 
-    // If we have stale cache, serve it immediately rather than breaking the UI
     if (cached) {
       return NextResponse.json(cached.data, {
         headers: {
-          'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
           'X-Cache': 'STALE-FALLBACK',
+        },
+      });
+    }
+
+    const stored = await loadLiveGovSnapshot<ReservoirsResponse>(`reservoirs:${cacheKey}`);
+    if (stored?.payload?.success && stored.payload.reservoirs?.length > 0) {
+      return NextResponse.json(stored.payload, {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          'X-Cache': 'DB-LIVE',
         },
       });
     }

@@ -1,19 +1,16 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Table, Input } from 'antd';
+import { Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { motion } from 'motion/react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import ReflectiveCard from '@/components/reactbits/ReflectiveCard';
-import { SpotlightCard } from '@/components/reactbits/SpotlightCard';
 import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import {
   Mail,
   Phone,
   Search,
   X,
-  User,
   ShieldCheck,
   Store,
   MapPin,
@@ -26,19 +23,28 @@ import type {
   DistrictContactsApiResponse,
 } from '@/app/api/contacts/route';
 
+export interface HeadquarterContactItem extends HeadquarterContact {
+  _rowKey: string;
+}
+
+export interface DistrictBlockContactItem extends DistrictBlockContact {
+  _rowKey: string;
+}
+
 export const SettingsContactsSection: React.FC = () => {
   const { messages } = useLanguage();
   const c = (messages as any).settingsContacts;
 
   // 1. Officials & Headquarters State
   const [officials, setOfficials] = useState<OfficialCard[]>([]);
-  const [headquarters, setHeadquarters] = useState<HeadquarterContact[]>([]);
+  const [headquarters, setHeadquarters] = useState<HeadquarterContactItem[]>([]);
   const [loadingHq, setLoadingHq] = useState<boolean>(true);
   const [errorHq, setErrorHq] = useState<string | null>(null);
   const [hqSearch, setHqSearch] = useState<string>('');
+  const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, boolean>>({});
 
   // 2. District & Block Contacts State (Server-side paginated & searched)
-  const [districtContacts, setDistrictContacts] = useState<DistrictBlockContact[]>([]);
+  const [districtContacts, setDistrictContacts] = useState<DistrictBlockContactItem[]>([]);
   const [districtTotal, setDistrictTotal] = useState<number>(0);
   const [districtPage, setDistrictPage] = useState<number>(1);
   const [districtPageSize, setDistrictPageSize] = useState<number>(10);
@@ -60,12 +66,17 @@ export const SettingsContactsSection: React.FC = () => {
     setLoadingHq(true);
     setErrorHq(null);
     try {
-      const res = await fetch('/api/contacts');
+      const res = await fetch('/api/contacts', { cache: 'no-store' });
       if (!res.ok) throw new Error(`Failed to load contact data (${res.status})`);
       const json: ContactDataResponse = await res.json();
       if (!json.success) throw new Error(json.error || 'Unable to parse contact details.');
+      const rawHq = json.headquarters || [];
+      const hqWithKeys: HeadquarterContactItem[] = rawHq.map((h, i) => ({
+        ...h,
+        _rowKey: `hq-${h.slNo || i}-${h.designation}-${h.email || h.name}-${i}`,
+      }));
       setOfficials(json.officials || []);
-      setHeadquarters(json.headquarters || []);
+      setHeadquarters(hqWithKeys);
     } catch (err: any) {
       console.error('[SettingsContacts] fetch error:', err);
       setErrorHq(err?.message || 'Unable to fetch official contacts.');
@@ -86,6 +97,7 @@ export const SettingsContactsSection: React.FC = () => {
         const start = (page - 1) * pageSize;
         const res = await fetch('/api/contacts', {
           method: 'POST',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             start,
@@ -97,7 +109,12 @@ export const SettingsContactsSection: React.FC = () => {
         if (!res.ok) throw new Error(`Failed to load district contacts (${res.status})`);
         const json: DistrictContactsApiResponse = await res.json();
         if (!json.success) throw new Error(json.error || 'Failed to fetch district list.');
-        setDistrictContacts(json.data || []);
+        const rawDist = json.data || [];
+        const distWithKeys: DistrictBlockContactItem[] = rawDist.map((rec, i) => ({
+          ...rec,
+          _rowKey: `dist-${start + i}-${rec.District_Name}-${rec.Block_Name || 'district'}-${rec.name}-${rec.design}-${rec.email || ''}`,
+        }));
+        setDistrictContacts(distWithKeys);
         setDistrictTotal(json.recordsFiltered || json.recordsTotal || 0);
       } catch (err: any) {
         console.error('[SettingsContacts] district contacts error:', err);
@@ -126,7 +143,7 @@ export const SettingsContactsSection: React.FC = () => {
   }, [headquarters, hqSearch]);
 
   // Headquarters Table Columns
-  const hqColumns: ColumnsType<HeadquarterContact> = useMemo(
+  const hqColumns: ColumnsType<HeadquarterContactItem> = useMemo(
     () => [
       {
         title: c.colSlNo,
@@ -191,7 +208,7 @@ export const SettingsContactsSection: React.FC = () => {
   );
 
   // District & Block Table Columns
-  const districtColumns: ColumnsType<DistrictBlockContact> = useMemo(
+  const districtColumns: ColumnsType<DistrictBlockContactItem> = useMemo(
     () => [
       {
         title: '#',
@@ -315,7 +332,7 @@ export const SettingsContactsSection: React.FC = () => {
                 <div className="flex flex-col h-full justify-between items-center text-center p-2 gap-4">
                   {/* Photo or Initials Badge (Exact visual match to official TN Agrisnet card design) */}
                   <div className="relative mt-2">
-                    {off.photoUrl ? (
+                    {off.photoUrl && !failedPhotoIds[off.id] ? (
                       <div className="w-24 h-24 rounded-full overflow-hidden p-1 bg-gradient-to-tr from-emerald-500 to-cyan-400 shadow-xl shadow-emerald-500/20">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
@@ -323,6 +340,9 @@ export const SettingsContactsSection: React.FC = () => {
                           alt={off.name}
                           className="w-full h-full object-cover rounded-full"
                           loading="lazy"
+                          onError={() =>
+                            setFailedPhotoIds((prev) => ({ ...prev, [off.id]: true }))
+                          }
                         />
                       </div>
                     ) : (
@@ -408,10 +428,10 @@ export const SettingsContactsSection: React.FC = () => {
 
         <div className="overflow-hidden rounded-2xl glass-panel border border-border-light shadow-xl">
           <div className="w-full overflow-x-auto scrollbar-thin">
-            <Table<HeadquarterContact>
+            <Table<HeadquarterContactItem>
               columns={hqColumns}
               dataSource={filteredHeadquarters}
-              rowKey={(rec) => `hq-${rec.slNo}-${rec.designation}-${rec.email || rec.name}`}
+              rowKey="_rowKey"
               pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
               className="reservoirs-table"
               loading={loadingHq}
@@ -471,12 +491,10 @@ export const SettingsContactsSection: React.FC = () => {
 
         <div className="overflow-hidden rounded-2xl glass-panel border border-border-light shadow-xl">
           <div className="w-full overflow-x-auto scrollbar-thin">
-            <Table<DistrictBlockContact>
+            <Table<DistrictBlockContactItem>
               columns={districtColumns}
               dataSource={districtContacts}
-              rowKey={(rec) =>
-                `dist-${rec.District_Name}-${rec.Block_Name || 'district'}-${rec.name}-${rec.design}`
-              }
+              rowKey="_rowKey"
               pagination={{
                 current: districtPage,
                 pageSize: districtPageSize,

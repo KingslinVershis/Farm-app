@@ -153,7 +153,7 @@ export async function GET(request: NextRequest) {
         {
           signal: controller.signal,
           headers: {
-            'User-Agent': 'FarmHub-FarmOS/1.0 (Farm Management OS; contact@farmhub.farm)',
+            'User-Agent': 'PrecisionFarmOS/1.0 (Farm Management OS)',
             Accept: 'application/json',
             'Accept-Language': 'en-IN,en;q=0.9',
           },
@@ -266,7 +266,7 @@ export async function GET(request: NextRequest) {
             {
               signal: controller.signal,
               headers: {
-                'User-Agent': 'FarmHub-FarmOS/1.0 (Farm Management OS; contact@farmhub.farm)',
+                'User-Agent': 'PrecisionFarmOS/1.0 (Farm Management OS)',
                 Accept: 'application/json',
               },
             }

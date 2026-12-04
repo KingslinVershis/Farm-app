@@ -4,17 +4,14 @@ import React, { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { App } from 'antd';
 import { Topbar } from './Topbar';
-import { invalidateUserDataCache } from '@/lib/clientUser';
+import { clearStaleClientAuth } from '@/lib/clientUser';
 import type { AppShellProps } from '@/types/components';
 
 const PUBLIC_AUTH_ROUTES = ['/signin', '/signup', '/forgot-password', '/copy-otp'];
 
 export function clearClientSessionStorage() {
   if (typeof window === 'undefined') return;
-  (window as any).__farmhubUserSynced = false;
-  invalidateUserDataCache();
-  document.cookie = 'farmhub_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT;';
-  document.cookie = 'agripulse_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT;';
+  clearStaleClientAuth();
   try {
     sessionStorage.clear();
   } catch {}
@@ -56,7 +53,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       clearClientSessionStorage();
       message.warning(notice);
       setTimeout(() => {
-        window.location.href = '/signin';
+        window.location.replace('/signin');
       }, 900);
     };
 

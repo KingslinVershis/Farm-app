@@ -33,7 +33,6 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    "app/api/test.js",
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [

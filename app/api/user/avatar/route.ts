@@ -1,15 +1,20 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { pool } from '@/lib/db';
+import { pool, ensureUserImageColumn } from '@/lib/db';
 import { getServerAuthenticatedUser } from '@/lib/serverAuth';
-import fs from 'fs';
-import path from 'path';
+import {
+  USER_AVATAR_FOLDER,
+  deleteImageFromCloudinary,
+  extractCloudinaryPublicId,
+  uploadImageToCloudinary,
+} from '@/lib/cloudinary';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * POST /api/user/avatar
- * Handles multipart/form-data image upload or JSON payload, saves image to /public/uploads/avatars,
- * updates users_table.avatar_url, and returns the updated user avatar URL.
+ * Uploads image to Cloudinary (when binary/base64 provided) or persists user_image,
+ * updates users_table.user_image, and deletes any replaced Cloudinary avatar.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -54,39 +59,25 @@ export async function POST(req: NextRequest) {
 
       const bytes = await file.arrayBuffer();
       const buffer = Buffer.from(bytes);
-
-      // Determine file extension
-      let ext = 'jpg';
-      if (file.type.includes('png')) ext = 'png';
-      else if (file.type.includes('webp')) ext = 'webp';
-      else if (file.type.includes('gif')) ext = 'gif';
-      else if (file.type.includes('jpeg') || file.type.includes('jpg')) ext = 'jpg';
-
-      const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'avatars');
-      await fs.promises.mkdir(uploadDir, { recursive: true });
-
-      const fileName = `avatar-${userId}-${Date.now()}.${ext}`;
-      const filePath = path.join(uploadDir, fileName);
-
-      await fs.promises.writeFile(filePath, buffer);
-      avatarUrl = `/uploads/avatars/${fileName}`;
+      const uploaded = await uploadImageToCloudinary(buffer, file.type, {
+        folder: USER_AVATAR_FOLDER,
+        publicId: `avatar-${userId}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+      });
+      avatarUrl = uploaded.url;
     } else {
       // JSON body
       const body = await req.json().catch(() => ({}));
-      if (body.avatar_url) {
-        avatarUrl = String(body.avatar_url).trim();
+      if (body.user_image) {
+        avatarUrl = String(body.user_image).trim();
       } else if (body.imageBase64) {
-        const matches = String(body.imageBase64).match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
+        const matches = String(body.imageBase64).match(/^data:(image\/[a-zA-Z0-9]+);base64,(.+)$/);
         if (matches) {
-          const ext = matches[1] === 'jpeg' ? 'jpg' : matches[1];
           const buffer = Buffer.from(matches[2], 'base64');
-          const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'avatars');
-          await fs.promises.mkdir(uploadDir, { recursive: true });
-
-          const fileName = `avatar-${userId}-${Date.now()}.${ext}`;
-          const filePath = path.join(uploadDir, fileName);
-          await fs.promises.writeFile(filePath, buffer);
-          avatarUrl = `/uploads/avatars/${fileName}`;
+          const uploaded = await uploadImageToCloudinary(buffer, matches[1], {
+            folder: USER_AVATAR_FOLDER,
+            publicId: `avatar-${userId}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+          });
+          avatarUrl = uploaded.url;
         } else {
           avatarUrl = String(body.imageBase64);
         }
@@ -98,18 +89,31 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    await ensureUserImageColumn();
+    const existingRes = await pool
+      .query('SELECT user_image FROM users_table WHERE id::text = $1 LIMIT 1', [userId])
+      .catch(() => null);
+    const previousAvatarUrl: string | null = existingRes?.rows?.[0]?.user_image || null;
+
     // Update users_table in PostgreSQL
     const updateResult = await pool.query(
       `UPDATE users_table
-       SET avatar_url = $1, updated_at = NOW()
-       WHERE id = $2
-       RETURNING id, username, email, role, avatar_url`,
+       SET user_image = $1, updated_at = NOW()
+       WHERE id::text = $2
+       RETURNING id, username, email, role, user_image`,
       [avatarUrl, userId]
     );
 
+    if (previousAvatarUrl && previousAvatarUrl !== avatarUrl) {
+      const oldPublicId = extractCloudinaryPublicId(previousAvatarUrl);
+      if (oldPublicId && oldPublicId.startsWith(`${USER_AVATAR_FOLDER}/`)) {
+        await deleteImageFromCloudinary(oldPublicId).catch(() => {});
+      }
+    }
+
     return NextResponse.json({
       success: true,
-      avatar_url: avatarUrl,
+      user_image: avatarUrl,
       user: updateResult.rows[0],
     });
   } catch (err: any) {
@@ -136,17 +140,29 @@ export async function DELETE(req: NextRequest) {
     }
 
     const userId = String(authUser.id);
+    await ensureUserImageColumn();
+    const existingRes = await pool
+      .query('SELECT user_image FROM users_table WHERE id::text = $1 LIMIT 1', [userId])
+      .catch(() => null);
+    const previousAvatarUrl: string | null = existingRes?.rows?.[0]?.user_image || null;
 
     await pool.query(
       `UPDATE users_table
-       SET avatar_url = NULL, updated_at = NOW()
-       WHERE id = $1`,
+       SET user_image = NULL, updated_at = NOW()
+       WHERE id::text = $1`,
       [userId]
     );
 
+    if (previousAvatarUrl) {
+      const oldPublicId = extractCloudinaryPublicId(previousAvatarUrl);
+      if (oldPublicId && oldPublicId.startsWith(`${USER_AVATAR_FOLDER}/`)) {
+        await deleteImageFromCloudinary(oldPublicId).catch(() => {});
+      }
+    }
+
     return NextResponse.json({
       success: true,
-      avatar_url: null,
+      user_image: null,
     });
   } catch (err: any) {
     console.error('[API DELETE /api/user/avatar] Error removing avatar:', err);

@@ -1,31 +1,29 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
-import Link from 'next/link';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Select } from 'antd';
-import { motion } from 'motion/react';
-import { ShinyText } from '@/components/reactbits/ShinyText';
+import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import FlipCard from '@/components/reactbits/FlipCard';
 import MotionFreeScrollCarousel from '@/components/reactbits/MotionFreeScrollCarousel';
-import { AnimatedCounter } from '@/components/reactbits/AnimatedCounter';
 import AnimatedContent from '@/components/reactbits/AnimatedContent';
 import {
   WeatherDayIcon,
   getWeatherBackgroundVideo,
 } from '@/components/weather/WeatherIllustrations';
-import { CloudSunIcon } from '@/components/icons/Icons';
 import {
   Search,
   Sparkles,
   Droplets,
   Wind,
   CloudRain,
-  Activity,
   RefreshCw,
+  MapPin,
+  X,
 } from '@/components/icons/FlaticonIcons';
 import type { WeatherMcpCallResponse } from '@/app/api/weather-mcp/route';
 import { normalizeWeatherConditionText, isNightHour, formatHourWithAmPm } from '@/lib/weather';
-import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useLanguage, type Locale } from '@/components/providers/LanguageProvider';
+import { searchLocations, type SearchLocationResult } from '@/lib/locations';
 
 interface SampleLocation {
   value: string;
@@ -35,13 +33,13 @@ interface SampleLocation {
 
 const SAMPLE_LOCATIONS: SampleLocation[] = [
   { value: 'Chennai, Tamil Nadu', labelEn: 'Chennai, Tamil Nadu', labelTa: 'சென்னை, தமிழ்நாடு' },
-  { value: 'Thanjavur, Tamil Nadu', labelEn: 'Thanjavur, Tamil Nadu', labelTa: 'தஞ்சாவூர், தமிழ்நாடு' },
   { value: 'Madurai, Tamil Nadu', labelEn: 'Madurai, Tamil Nadu', labelTa: 'மதுரை, தமிழ்நாடு' },
   { value: 'Coimbatore, Tamil Nadu', labelEn: 'Coimbatore, Tamil Nadu', labelTa: 'கோயம்புத்தூர், தமிழ்நாடு' },
   { value: 'Salem, Tamil Nadu', labelEn: 'Salem, Tamil Nadu', labelTa: 'சேலம், தமிழ்நாடு' },
   { value: 'Tiruchirappalli, Tamil Nadu', labelEn: 'Tiruchirappalli, Tamil Nadu', labelTa: 'திருச்சிராப்பள்ளி, தமிழ்நாடு' },
-  { value: 'Tokyo, Japan', labelEn: 'Tokyo, Japan', labelTa: 'டோக்கியோ, ஜப்பான்' },
-  { value: 'Paris, France', labelEn: 'Paris, France', labelTa: 'பாரிஸ், பிரான்ஸ்' },
+  { value: 'Tenkasi, Tamil Nadu', labelEn: 'Tenkasi, Tamil Nadu', labelTa: 'தென்காசி, தமிழ்நாடு' },
+  { value: 'Tirunelveli, Tamil Nadu', labelEn: 'Tirunelveli, Tamil Nadu', labelTa: 'திருநெல்வேலி, தமிழ்நாடு' },
+  { value: 'Kovilpatti, Tamil Nadu', labelEn: 'Kovilpatti, Tamil Nadu', labelTa: 'கோவில்பட்டி, தமிழ்நாடு' },
 ];
 
 interface McpToolDefinition {
@@ -106,6 +104,9 @@ const LOCATION_TAMIL_MAP: Record<string, string> = {
   'ramanathapuram': 'ராமநாதபுரம்',
   'sivaganga': 'சிவகங்கை',
   'tenkasi': 'தென்காசி',
+  'kovilpatti': 'கோவில்பட்டி',
+  'sankarankovil': 'சங்கரன்கோவில்',
+  'ambasamudram': 'அம்பாசமுத்திரம்',
   'theni': 'தேனி',
   'nilgiris': 'நீலகிரி',
   'dharmapuri': 'தர்மபுரி',
@@ -188,9 +189,9 @@ const WEATHER_CONDITION_TAMIL_MAP: Array<{ pattern: RegExp; tamil: string }> = [
   { pattern: /fair/i, tamil: 'மிதமான வானம்' },
 ];
 
-function translateWeatherCondition(condition: string | undefined, isTamil: boolean): string {
+function translateWeatherCondition(condition: string | undefined, locale?: Locale): string {
   if (!condition) return '';
-  if (!isTamil) return condition;
+  if (locale !== 'ta') return condition;
   for (const item of WEATHER_CONDITION_TAMIL_MAP) {
     if (item.pattern.test(condition)) {
       return item.tamil;
@@ -222,9 +223,9 @@ const WIND_DIR_MAP: Record<string, string> = {
   'west': 'மேற்கு',
 };
 
-function translateWind(windStr: string | undefined, isTamil: boolean): string {
+function translateWind(windStr: string | undefined, locale?: Locale): string {
   if (!windStr) return '';
-  if (!isTamil) return windStr;
+  if (locale !== 'ta') return windStr;
   let translated = windStr.replace(/km\/h/gi, 'கி.மீ/ம');
   const tokens = translated.split(' ');
   const mappedTokens = tokens.map((tok) => {
@@ -251,9 +252,9 @@ const SHORT_DAY_TAMIL_MAP: Record<string, string> = {
   'SUNDAY': 'ஞாயிறு',
 };
 
-function translateShortDay(shortDay: string, isTamil: boolean): string {
+function translateShortDay(shortDay: string, locale?: Locale): string {
   if (!shortDay) return '';
-  if (!isTamil) return shortDay;
+  if (locale !== 'ta') return shortDay;
   const upper = shortDay.toUpperCase().trim();
   return SHORT_DAY_TAMIL_MAP[upper] || shortDay;
 }
@@ -284,9 +285,9 @@ const MONTH_TAMIL_MAP: Record<string, string> = {
   'dec': 'டிசம்பர்',
 };
 
-function translateShortDate(subDate: string, isTamil: boolean): string {
+function translateShortDate(subDate: string, locale?: Locale): string {
   if (!subDate) return '';
-  if (!isTamil) return subDate;
+  if (locale !== 'ta') return subDate;
   let res = subDate;
   const sortedMonths = Object.keys(MONTH_TAMIL_MAP).sort((a, b) => b.length - a.length);
   for (const enMonth of sortedMonths) {
@@ -296,9 +297,9 @@ function translateShortDate(subDate: string, isTamil: boolean): string {
   return res;
 }
 
-function translateUvRating(rating: string, isTamil: boolean): string {
+function translateUvRating(rating: string, locale?: Locale): string {
   if (!rating) return '';
-  if (!isTamil) return rating;
+  if (locale !== 'ta') return rating;
   switch (rating.toLowerCase()) {
     case 'low': return 'குறைவு';
     case 'mod': return 'மிதமானது';
@@ -308,9 +309,9 @@ function translateUvRating(rating: string, isTamil: boolean): string {
   }
 }
 
-function translateDetailCardTitle(title: string, isTamil: boolean): string {
+function translateDetailCardTitle(title: string, locale?: Locale): string {
   if (!title) return '';
-  if (!isTamil) return title;
+  if (locale !== 'ta') return title;
   if (/thermal|comfort/i.test(title)) return 'வெப்பநிலை & ஆறுதல் நிலை';
   if (/atmospheric|pressure/i.test(title)) return 'வளிமண்டலம் & காற்றழுத்த நிலை';
   if (/wind|air dynamics/i.test(title)) return 'காற்று & காற்றின் வேகம்';
@@ -320,7 +321,7 @@ function translateDetailCardTitle(title: string, isTamil: boolean): string {
   return title;
 }
 
-function formatLocationDisplay(rawLocation: string, fallback?: string, isTamil?: boolean): string {
+function formatLocationDisplay(rawLocation: string, fallback?: string, locale?: Locale): string {
   let display = '';
   if (!rawLocation) {
     display = fallback || '';
@@ -354,7 +355,7 @@ function formatLocationDisplay(rawLocation: string, fallback?: string, isTamil?:
     }
   }
 
-  if (isTamil) {
+  if (locale === 'ta') {
     return translateLocationToTamil(display);
   }
   return display;
@@ -495,7 +496,7 @@ function formatShortDate(subDate: string): string {
 function formatSunSpan(
   sunrise?: string,
   sunset?: string,
-  daylight?: string,
+  _daylight?: string,
   isNight?: boolean,
   wm?: { night: string; daylight: string; sunset: string }
 ): { label: string; span: string } {
@@ -900,7 +901,6 @@ function parseMcpResponse(text: string | undefined, defaultLoc: string): ParsedW
 export default function WeatherMcpTestPage() {
   const { messages, locale } = useLanguage();
   const wm = messages.weatherMcpPage;
-  const isTamil = locale === 'ta';
 
   const [selectedTool, setSelectedTool] = useState<string>('forecast_7');
   const [locationInput, setLocationInput] = useState<string>('Chennai, Tamil Nadu');
@@ -908,21 +908,117 @@ export default function WeatherMcpTestPage() {
   const [response, setResponse] = useState<WeatherMcpCallResponse | null>(null);
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(0);
 
+  // City search suggestion states (same logic & endpoint as settings page user profile)
+  const [citySuggestions, setCitySuggestions] = useState<SearchLocationResult[]>([]);
+  const [isSearchingCity, setIsSearchingCity] = useState<boolean>(false);
+  const [showCityDropdown, setShowCityDropdown] = useState<boolean>(false);
+  const citySearchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const citySearchSeqRef = useRef<number>(0);
+  const cityInputContainerRef = useRef<HTMLDivElement>(null);
+  const locationInputElRef = useRef<HTMLInputElement>(null);
+
+  // Close search dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        cityInputContainerRef.current &&
+        !cityInputContainerRef.current.contains(e.target as Node)
+      ) {
+        setShowCityDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleLocationInputChange = (value: string) => {
+    setLocationInput(value);
+    const clean = value.trim();
+    const reqSeq = ++citySearchSeqRef.current;
+
+    if (citySearchTimeoutRef.current) {
+      clearTimeout(citySearchTimeoutRef.current);
+      citySearchTimeoutRef.current = null;
+    }
+
+    if (clean.length < 2) {
+      setCitySuggestions([]);
+      setShowCityDropdown(false);
+      setIsSearchingCity(false);
+      return;
+    }
+
+    setIsSearchingCity(true);
+    citySearchTimeoutRef.current = setTimeout(async () => {
+      try {
+        const results = await searchLocations(clean);
+        if (citySearchSeqRef.current !== reqSeq) return;
+        setCitySuggestions(results);
+        setShowCityDropdown(true);
+      } catch (err) {
+        console.error('[Weather City Search Error]:', err);
+      } finally {
+        if (citySearchSeqRef.current === reqSeq) {
+          setIsSearchingCity(false);
+        }
+      }
+    }, 280);
+  };
+
+  const handleSelectCitySuggestion = (item: SearchLocationResult) => {
+    const formatted =
+      item.district && item.district.toLowerCase() !== item.place.toLowerCase()
+        ? `${item.place}, ${item.district}${item.state ? `, ${item.state}` : ''}`
+        : `${item.place}${item.state ? `, ${item.state}` : ''}`;
+
+    citySearchSeqRef.current += 1;
+    if (citySearchTimeoutRef.current) {
+      clearTimeout(citySearchTimeoutRef.current);
+      citySearchTimeoutRef.current = null;
+    }
+    setIsSearchingCity(false);
+    setLocationInput(formatted);
+    setShowCityDropdown(false);
+    setCitySuggestions([]);
+    locationInputElRef.current?.blur();
+    executeMcpTool(selectedTool, formatted);
+  };
+
   const executeMcpTool = async (toolKey = selectedTool, locToRun = locationInput) => {
-    if (!locToRun.trim() && toolKey !== 'service_status') return;
-    setLoading(true);
-    setResponse(null);
-    setSelectedDayIndex(0);
+    citySearchSeqRef.current += 1;
+    setShowCityDropdown(false);
+    setIsSearchingCity(false);
+    setCitySuggestions([]);
+    if (citySearchTimeoutRef.current) {
+      clearTimeout(citySearchTimeoutRef.current);
+      citySearchTimeoutRef.current = null;
+    }
 
     const toolDef = MCP_TOOLS.find((t) => t.value === toolKey) || MCP_TOOLS[0];
     const actualToolName = toolDef.tool;
     const toolParams = toolDef.params || {};
+
+    if (!locToRun.trim() && toolKey !== 'service_status') {
+      setResponse({
+        success: false,
+        tool: actualToolName,
+        location: locToRun,
+        code: 'LOCATION_NOT_FOUND',
+        error: 'Please enter a valid city, town, district, or village name.',
+      });
+      return;
+    }
+
+    setLoading(true);
+    setResponse(null);
+    setSelectedDayIndex(0);
 
     const queryLocation = normalizeLocationForMcp(locToRun);
     const startTime = Date.now();
     try {
       const res = await fetch('/api/weather-mcp', {
         method: 'POST',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tool: actualToolName,
@@ -1002,8 +1098,8 @@ export default function WeatherMcpTestPage() {
     } else {
       raw = parsed.conditions || activeDay?.conditions || (response?.tool ? `Tool: ${response.tool}` : wm.liveTelemetry);
     }
-    return translateWeatherCondition(raw, isTamil);
-  }, [safeDayIndex, activeDay, parsed.conditions, response?.tool, isTamil, wm.liveTelemetry]);
+    return translateWeatherCondition(raw, locale);
+  }, [safeDayIndex, activeDay, parsed.conditions, response?.tool, locale, wm.liveTelemetry]);
 
   const displayRange = useMemo(() => {
     if (safeDayIndex > 0 && activeDay) {
@@ -1022,8 +1118,8 @@ export default function WeatherMcpTestPage() {
     } else {
       raw = parsed.wind || activeDay?.wind || '';
     }
-    return translateWind(raw, isTamil);
-  }, [safeDayIndex, activeDay, parsed.wind, isTamil]);
+    return translateWind(raw, locale);
+  }, [safeDayIndex, activeDay, parsed.wind, locale]);
 
   const displayRainCloud = useMemo(() => {
     if (safeDayIndex > 0 && activeDay) {
@@ -1090,15 +1186,15 @@ export default function WeatherMcpTestPage() {
                   value: t.value,
                   label: (
                     <div className="flex items-center justify-between gap-2 py-0.5">
-                      <span className="font-bold text-slate-900 dark:text-white">{isTamil ? t.labelTa : t.label}</span>
+                      <span className="font-bold text-slate-900 dark:text-white">{locale === 'ta' ? t.labelTa : t.label}</span>
                     </div>
                   ),
                 }))}
               />
             </div>
 
-            {/* Target Location Input */}
-            <div className="md:col-span-5">
+            {/* Target Location Input with Autocomplete City Suggestions (Matching Settings Page User Profile Logic) */}
+            <div className="md:col-span-5" ref={cityInputContainerRef}>
               <label className="block text-[11px] font-extrabold uppercase tracking-wider text-text-muted mb-1.5">
                 {wm.location}
               </label>
@@ -1108,13 +1204,107 @@ export default function WeatherMcpTestPage() {
                   className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none"
                 />
                 <input
+                  ref={locationInputElRef}
                   type="text"
                   value={locationInput}
-                  onChange={(e) => setLocationInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && executeMcpTool()}
+                  onChange={(e) => handleLocationInputChange(e.target.value)}
+                  onFocus={() => {
+                    if (locationInput.trim().length >= 2 && citySuggestions.length > 0) {
+                      setShowCityDropdown(true);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      citySearchSeqRef.current += 1;
+                      if (citySearchTimeoutRef.current) {
+                        clearTimeout(citySearchTimeoutRef.current);
+                        citySearchTimeoutRef.current = null;
+                      }
+                      setIsSearchingCity(false);
+                      setShowCityDropdown(false);
+                      setCitySuggestions([]);
+                      locationInputElRef.current?.blur();
+                      executeMcpTool();
+                    }
+                  }}
                   placeholder={wm.searchPlaceholder}
-                  className="w-full h-10 pl-9 pr-3 rounded-xl bg-surface/80 border border-border-light text-xs font-semibold text-text-main placeholder:text-text-muted focus:outline-none focus:border-sky-500"
+                  className="w-full h-10 pl-9 pr-9 rounded-xl bg-surface/80 border border-border-light text-xs font-semibold text-text-main placeholder:text-text-muted focus:outline-none focus:border-sky-500"
                 />
+
+                {/* Clear or Spinner Indicator */}
+                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                  {isSearchingCity && (
+                    <RefreshCw size={13} className="animate-spin text-sky-400" />
+                  )}
+                  {locationInput && !isSearchingCity && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        citySearchSeqRef.current += 1;
+                        if (citySearchTimeoutRef.current) {
+                          clearTimeout(citySearchTimeoutRef.current);
+                          citySearchTimeoutRef.current = null;
+                        }
+                        setIsSearchingCity(false);
+                        setLocationInput('');
+                        setCitySuggestions([]);
+                        setShowCityDropdown(false);
+                      }}
+                      className="text-text-muted hover:text-text-main text-xs p-0.5 cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+
+                {/* Autocomplete Dropdown List - 100% Solid & High Z-Index (Same design & logic as Settings User Profile) */}
+                {showCityDropdown && locationInput.trim().length >= 2 && (
+                  <div className="absolute z-[999] left-0 right-0 mt-1.5 rounded-2xl bg-white dark:bg-[#071317] border-2 border-sky-500/60 shadow-[0_25px_60px_rgba(0,0,0,0.85)] backdrop-blur-xl max-h-64 overflow-y-auto divide-y divide-border-subtle animate-in fade-in">
+                    {isSearchingCity ? (
+                      <div className="px-4 py-3 text-center text-xs text-sky-400 flex items-center justify-center gap-2">
+                        <RefreshCw size={14} className="animate-spin" />
+                        <span className="font-semibold">{wm.locatingPlaces}</span>
+                      </div>
+                    ) : citySuggestions.length > 0 ? (
+                      citySuggestions.map((item, idx) => (
+                        <button
+                          key={`${item.place}-${item.district}-${idx}`}
+                          type="button"
+                          onClick={() => handleSelectCitySuggestion(item)}
+                          className="w-full px-4 py-3 text-left text-xs hover:bg-sky-500/15 transition-all flex items-center justify-between group cursor-pointer bg-white dark:bg-[#071317]"
+                        >
+                          <div>
+                            <div className="font-bold text-slate-900 dark:text-white group-hover:text-sky-400 flex items-center gap-1.5 text-xs">
+                              <MapPin size={13} className="text-sky-400 shrink-0" />
+                              <span>{item.place}</span>
+                              {item.type && (
+                                <span className="text-[10px] text-sky-500 dark:text-sky-400 font-semibold px-1 rounded bg-sky-500/10 border border-sky-500/20">
+                                  {item.type}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-300 mt-0.5">
+                              {item.district}, {item.state} {item.pincode ? `• PIN: ${item.pincode}` : ''}
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-extrabold text-sky-600 dark:text-sky-400 opacity-90 group-hover:opacity-100 transition-opacity bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/30">
+                            {wm.select}
+                          </span>
+                        </button>
+                      ))
+                    ) : (
+                      <div className="p-4 text-center space-y-1 bg-white dark:bg-[#071317]">
+                        <p className="text-xs font-bold text-rose-400">
+                          {wm.locationNotFound}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
+                          {wm.enterDirectly}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1154,6 +1344,8 @@ export default function WeatherMcpTestPage() {
                   type="button"
                   onClick={() => {
                     setLocationInput(loc.value);
+                    setShowCityDropdown(false);
+                    setCitySuggestions([]);
                     executeMcpTool(selectedTool, loc.value);
                   }}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer border ${isSelected
@@ -1161,7 +1353,7 @@ export default function WeatherMcpTestPage() {
                       : 'glass-surface border-border-subtle text-text-secondary hover:text-text-main'
                     }`}
                 >
-                  {isTamil ? loc.labelTa : loc.labelEn}
+                  {locale === 'ta' ? loc.labelTa : loc.labelEn}
                 </button>
               );
             })}
@@ -1189,16 +1381,33 @@ export default function WeatherMcpTestPage() {
           <div className="glass-panel rounded-2xl border border-rose-500/30 bg-rose-500/[0.08] p-8 text-center space-y-3">
             <span className="text-4xl inline-block">⚠️</span>
             <h3 className="text-base font-bold text-rose-500">
-              {wm.forecastUnavailable}
+              {response.code === 'LOCATION_NOT_FOUND' ? wm.locationNotFound : wm.forecastUnavailable}
             </h3>
-            <p className="text-xs text-text-muted max-w-md mx-auto font-mono">{response.error}</p>
-            <button
-              type="button"
-              onClick={() => executeMcpTool()}
-              className="px-4 py-2 rounded-xl bg-sky-500 text-white keep-white font-bold text-xs shadow-md hover:bg-sky-400 transition-all cursor-pointer"
-            >
-              {wm.retryForecast}
-            </button>
+            <p className="text-xs text-text-muted max-w-md mx-auto font-mono">
+              {response.code === 'LOCATION_NOT_FOUND' && locale === 'ta'
+                ? `${wm.noMatchingLocations} ${locationInput.trim()}`
+                : response.error}
+            </p>
+            {response.code === 'LOCATION_NOT_FOUND' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setLocationInput('');
+                  locationInputElRef.current?.focus();
+                }}
+                className="px-4 py-2 rounded-xl bg-sky-500 text-white keep-white font-bold text-xs shadow-md hover:bg-sky-400 transition-all cursor-pointer"
+              >
+                {wm.search}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => executeMcpTool()}
+                className="px-4 py-2 rounded-xl bg-sky-500 text-white keep-white font-bold text-xs shadow-md hover:bg-sky-400 transition-all cursor-pointer"
+              >
+                {wm.retryForecast}
+              </button>
+            )}
           </div>
         )}
 
@@ -1231,14 +1440,14 @@ export default function WeatherMcpTestPage() {
                 >
                   <div className="flex items-baseline gap-2.5 flex-wrap">
                     <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white keep-white m-0">
-                      {formatLocationDisplay(parsed.location, locationInput, isTamil)}
+                      {formatLocationDisplay(parsed.location, locationInput, locale)}
                     </h2>
                     {safeDayIndex > 0 && activeDay && (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/25 border border-sky-400/50 text-sky-200 uppercase tracking-wider backdrop-blur-md shadow-sm">
                         {/^\d{1,2}:\d{2}$/.test(activeDay.shortDay)
                           ? formatHourWithAmPm(activeDay.shortDay).full
-                          : translateShortDay(activeDay.shortDay, isTamil)}{' '}
-                        • {translateShortDate(activeDay.subDate, isTamil)}
+                          : translateShortDay(activeDay.shortDay, locale)}{' '}
+                        • {translateShortDate(activeDay.subDate, locale)}
                       </span>
                     )}
                   </div>
@@ -1384,7 +1593,7 @@ export default function WeatherMcpTestPage() {
                                   >
                                     {isHourly
                                       ? hourInfo.full
-                                      : (idx === 0 ? wm.today : translateShortDay(day.shortDay, isTamil))}
+                                      : (idx === 0 ? wm.today : translateShortDay(day.shortDay, locale))}
                                   </span>
                                   {isHourly && idx === 0 && (
                                     <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-emerald-500/80 text-white shadow-sm">
@@ -1398,7 +1607,7 @@ export default function WeatherMcpTestPage() {
                                   )}
                                 </div>
                                 <span className="text-xs text-white/80 keep-white font-medium truncate max-w-[130px]">
-                                  {translateShortDate(shortDate, isTamil)}
+                                  {translateShortDate(shortDate, locale)}
                                 </span>
                               </div>
 
@@ -1412,7 +1621,7 @@ export default function WeatherMcpTestPage() {
                                   className="w-16 h-14 mb-2 drop-shadow-[0_4px_16px_rgba(0,0,0,0.5)] transition-transform group-hover:scale-110"
                                 />
                                 <div className="text-sm text-white/95 keep-white font-semibold truncate max-w-[220px]">
-                                  {translateWeatherCondition(day.conditions, isTamil)}
+                                  {translateWeatherCondition(day.conditions, locale)}
                                 </div>
                                 <div className="text-3xl sm:text-4xl font-extrabold text-white keep-white mt-1.5 font-sans tracking-tight">
                                   {cleanH !== '--' ? `+${cleanH}°C` : (day.highTemp ? `+${day.highTemp}` : '--')}
@@ -1448,7 +1657,7 @@ export default function WeatherMcpTestPage() {
                                   <span className="text-xs font-black uppercase tracking-wide font-mono text-emerald-400">
                                     {isHourly
                                       ? hourInfo.full
-                                      : (idx === 0 ? wm.today : translateShortDay(day.shortDay, isTamil))}
+                                      : (idx === 0 ? wm.today : translateShortDay(day.shortDay, locale))}
                                   </span>
                                   {isHourly && idx === 0 && (
                                     <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-emerald-500/80 text-white shadow-sm">
@@ -1462,7 +1671,7 @@ export default function WeatherMcpTestPage() {
                                   )}
                                 </div>
                                 <span className="text-xs text-white/80 keep-white font-medium truncate max-w-[130px]">
-                                  {translateShortDate(shortDate, isTamil)}
+                                  {translateShortDate(shortDate, locale)}
                                 </span>
                               </div>
 
@@ -1478,7 +1687,7 @@ export default function WeatherMcpTestPage() {
                                   />
                                   <div className="min-w-0 text-left">
                                     <div className="text-xs sm:text-sm font-bold text-white keep-white truncate max-w-[130px] leading-tight">
-                                      {translateWeatherCondition(day.conditions, isTamil)}
+                                      {translateWeatherCondition(day.conditions, locale)}
                                     </div>
                                     {rangeStr && (
                                       <div className="text-[11px] text-white/70 keep-white font-medium font-mono mt-0.5">
@@ -1512,7 +1721,7 @@ export default function WeatherMcpTestPage() {
                                     <span className="text-white/70 keep-white">{wm.wind.toUpperCase()}</span>
                                   </div>
                                   <div className="text-xs sm:text-sm font-bold text-white keep-white font-mono mt-1 truncate">
-                                    {translateWind(windFormatted, isTamil)}
+                                    {translateWind(windFormatted, locale)}
                                   </div>
                                 </div>
 
@@ -1540,7 +1749,7 @@ export default function WeatherMcpTestPage() {
                                     <span className="text-amber-400">{uvData.val}</span>
                                     {uvData.rating && (
                                       <span className="text-[10px] text-white/70 keep-white font-sans font-medium">
-                                        {translateUvRating(uvData.rating, isTamil)}
+                                        {translateUvRating(uvData.rating, locale)}
                                       </span>
                                     )}
                                   </div>
@@ -1577,7 +1786,7 @@ export default function WeatherMcpTestPage() {
                   helperText={wm.freeScrollCarousel}
                 >
                   {parsed.detailCards.map((card, idx) => {
-                    const cardTitle = translateDetailCardTitle(card.title, isTamil);
+                    const cardTitle = translateDetailCardTitle(card.title, locale);
                     return (
                       <div key={idx} className="w-[300px] sm:w-[320px] shrink-0">
                         <FlipCard

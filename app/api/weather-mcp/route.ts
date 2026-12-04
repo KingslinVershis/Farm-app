@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerAuthenticatedUser, clearAuthCookies } from '@/lib/serverAuth';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export interface WeatherMcpCallResponse {
   success: boolean;
   tool: string;
@@ -8,7 +11,20 @@ export interface WeatherMcpCallResponse {
   text?: string;
   raw?: any;
   error?: string;
+  code?: string;
   durationMs?: number;
+}
+
+class LocationNotFoundError extends Error {
+  readonly code = 'LOCATION_NOT_FOUND';
+  constructor(location: string) {
+    super(
+      location
+        ? `No matching towns, districts, or cities found for "${location}". Please enter a valid location.`
+        : 'Please enter a valid city, town, district, or village name.'
+    );
+    this.name = 'LocationNotFoundError';
+  }
 }
 
 // In-memory cache for fast lookups
@@ -75,38 +91,143 @@ const KNOWN_COORDINATES: Record<string, { lat: number; lon: number; name: string
   'paris': { lat: 48.8566, lon: 2.3522, name: 'Paris, France' },
 };
 
-async function geocodeLocation(query: string): Promise<{ lat: number; lon: number; displayName: string }> {
-  const clean = query.trim().replace(/\s*\([^\)]*\)/g, '');
-  const lower = clean.toLowerCase();
+const LOCATION_SEGMENT_ALIASES: Record<string, string[]> = {
+  uk: ['united kingdom', 'great britain', 'england', 'scotland', 'wales'],
+  usa: ['united states', 'united states of america'],
+  us: ['united states', 'united states of america'],
+  trichy: ['tiruchirappalli', 'tiruchirapalli'],
+  tuticorin: ['thoothukkudi', 'thoothukudi'],
+  thoothukudi: ['thoothukkudi', 'tuticorin'],
+  thoothukkudi: ['thoothukudi', 'tuticorin'],
+  kanyakumari: ['kanniyakumari'],
+  kanniyakumari: ['kanyakumari'],
+};
 
-  for (const [key, val] of Object.entries(KNOWN_COORDINATES)) {
-    if (lower.startsWith(key) || lower.includes(key)) {
-      return { lat: val.lat, lon: val.lon, displayName: val.name };
+function matchesLocationSegments(haystackParts: Array<string | undefined | null>, extraSegments: string[]): boolean {
+  if (extraSegments.length === 0) return true;
+  const hay = haystackParts.filter(Boolean).join(' ').toLowerCase();
+  return extraSegments.every((seg) => {
+    const segLower = seg.toLowerCase();
+    if (hay.includes(segLower)) return true;
+    const aliases = LOCATION_SEGMENT_ALIASES[segLower];
+    return Boolean(aliases && aliases.some((alias) => hay.includes(alias)));
+  });
+}
+
+async function fetchJsonWithTimeout(url: string, timeoutMs = 5000, revalidateSeconds?: number): Promise<any | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'PrecisionFarmWeather/1.0' },
+      ...(revalidateSeconds ? { next: { revalidate: revalidateSeconds } } : { cache: 'no-store' as const }),
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.warn('[geocodeLocation] fetch error:', err);
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function geocodeLocation(query: string): Promise<{ lat: number; lon: number; displayName: string }> {
+  const clean = query.trim().replace(/\s*\([^\)]*\)/g, '').trim();
+  if (!clean || clean.length < 2 || !/[a-zA-Z0-9\u0B80-\u0BFF]/.test(clean)) {
+    throw new LocationNotFoundError(clean);
+  }
+  // Reject arbitrary numeric-only strings other than 6-digit Indian pincodes
+  if (/^\d+$/.test(clean) && !/^\d{6}$/.test(clean)) {
+    throw new LocationNotFoundError(clean);
+  }
+
+  const segments = clean.split(',').map((s) => s.trim()).filter(Boolean);
+  const primaryRaw = segments[0] || clean;
+  const primaryKey = primaryRaw.toLowerCase().replace(/\s+(district|city|town)$/i, '').trim();
+  const extraSegments = segments.slice(1).map((s) => s.replace(/\s+district$/i, '').trim()).filter(Boolean);
+
+  // Match KNOWN_COORDINATES only when the primary place matches exactly (and any extra segments agree)
+  const known = KNOWN_COORDINATES[primaryKey];
+  if (known && matchesLocationSegments([known.name, 'india'], extraSegments)) {
+    return { lat: known.lat, lon: known.lon, displayName: known.name };
+  }
+
+  let geocoderResponded = false;
+
+  // 1. Open-Meteo Geocoding on full query
+  const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=5&language=en&format=json`;
+  const omData = await fetchJsonWithTimeout(geoUrl, 5000, 86400);
+  if (omData && typeof omData === 'object') {
+    geocoderResponded = true;
+    const match = (Array.isArray(omData.results) ? omData.results : []).find((item: any) =>
+      matchesLocationSegments([item.name, item.admin1, item.admin2, item.admin3, item.country, item.country_code], extraSegments)
+    );
+    if (match) {
+      const parts = [match.name, match.admin1, match.country].filter(Boolean);
+      return {
+        lat: match.latitude,
+        lon: match.longitude,
+        displayName: parts.join(', '),
+      };
     }
   }
 
-  // Use Open-Meteo Geocoding
-  try {
-    const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=1&language=en&format=json`;
-    const res = await fetch(geoUrl, { headers: { 'User-Agent': 'FarmHubWeather/1.0' }, next: { revalidate: 86400 } });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.results && data.results.length > 0) {
-        const item = data.results[0];
-        const parts = [item.name, item.admin1, item.country].filter(Boolean);
+  // 2. Nominatim Geocoding (handles Village/District/State strings like "Alangulam, Tenkasi, Tamil Nadu" and 6-digit pincodes)
+  // Restricted strictly to genuine geographic boundaries/places so shops or cafes cannot produce false hits
+  const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(clean)}&addressdetails=1&limit=5${
+    /^\d{6}$/.test(clean) ? '&countrycodes=in' : ''
+  }`;
+  const nomData = await fetchJsonWithTimeout(nomUrl, 5000);
+  if (Array.isArray(nomData)) {
+    geocoderResponded = true;
+    const match = nomData.find(
+      (item: any) =>
+        (item?.class === 'place' || item?.class === 'boundary') &&
+        matchesLocationSegments([item.display_name], extraSegments)
+    );
+    if (match) {
+      const addr = match.address || {};
+      const place = match.name || addr.village || addr.town || addr.city || addr.county || primaryRaw;
+      const state = addr.state || addr.region || '';
+      const country = addr.country || '';
+      const lat = Number(match.lat);
+      const lon = Number(match.lon);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
         return {
-          lat: item.latitude,
-          lon: item.longitude,
+          lat,
+          lon,
+          displayName: [place, state, country].filter(Boolean).join(', '),
+        };
+      }
+    }
+  }
+
+  // 3. Multi-segment Open-Meteo fallback: query primaryRaw and strictly verify against remaining district/state/country segments
+  if (segments.length > 1 && primaryRaw.length >= 2) {
+    const primaryUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(primaryRaw)}&count=10&language=en&format=json`;
+    const omPrimaryData = await fetchJsonWithTimeout(primaryUrl, 5000, 86400);
+    if (omPrimaryData && typeof omPrimaryData === 'object') {
+      geocoderResponded = true;
+      const match = (Array.isArray(omPrimaryData.results) ? omPrimaryData.results : []).find((item: any) =>
+        matchesLocationSegments([item.name, item.admin1, item.admin2, item.admin3, item.country, item.country_code], extraSegments)
+      );
+      if (match) {
+        const parts = [match.name, match.admin1, match.country].filter(Boolean);
+        return {
+          lat: match.latitude,
+          lon: match.longitude,
           displayName: parts.join(', '),
         };
       }
     }
-  } catch (err) {
-    console.warn('[geocodeLocation] Open-Meteo geocoding error:', err);
   }
 
-  // Fallback to Chennai
-  return { lat: 13.0827, lon: 80.2707, displayName: clean || 'Chennai, Tamil Nadu' };
+  if (geocoderResponded) {
+    throw new LocationNotFoundError(clean);
+  }
+  throw new Error('Unable to verify the requested location right now. Please try again.');
 }
 
 async function fetchWeatherForecastDirect(
@@ -118,7 +239,9 @@ async function fetchWeatherForecastDirect(
 
   const daysRequested = Number(params.days) || (tool === 'hourly_24' ? 1 : 7);
   const isHourly = params.granularity === 'hourly' || tool === 'hourly_24';
-  const forecastDays = Math.max(1, Math.min(daysRequested, 16));
+  const forecastDays = isHourly
+    ? Math.max(2, Math.min(daysRequested + 1, 16))
+    : Math.max(1, Math.min(daysRequested, 16));
 
   const url = new URL('https://api.open-meteo.com/v1/forecast');
   url.searchParams.set('latitude', lat.toFixed(4));
@@ -139,8 +262,8 @@ async function fetchWeatherForecastDirect(
   url.searchParams.set('forecast_days', String(forecastDays));
 
   const res = await fetch(url.toString(), {
-    headers: { 'User-Agent': 'FarmHubWeather/1.0' },
-    next: { revalidate: 300 },
+    headers: { 'User-Agent': 'PrecisionFarmWeather/1.0' },
+    cache: 'no-store',
   });
 
   if (!res.ok) {
@@ -221,18 +344,35 @@ async function fetchWeatherForecastDirect(
 
   // Forecast list
   if (isHourly && Array.isArray(hourly.time)) {
-    // 24 Hour Hourly Status
-    const totalHours = Math.min(24, hourly.time.length);
-    for (let i = 0; i < totalHours; i++) {
-      const timeStr = hourly.time[i]; // e.g. "2026-11-20T09:00"
-      const datePart = timeStr.split('T')[0]; // "2026-11-20"
-      const timePart = timeStr.split('T')[1] || '00:00'; // "09:00"
+    // 24 Hour Hourly Status starting from current local hour of the target location
+    const currentHourPrefix = typeof current.time === 'string' ? current.time.slice(0, 13) : '';
+    let startHourIdx = currentHourPrefix
+      ? hourly.time.findIndex((t: string) => typeof t === 'string' && t.startsWith(currentHourPrefix))
+      : -1;
+    if (startHourIdx < 0) startHourIdx = 0;
+
+    const totalHours = Math.min(24, Math.max(0, hourly.time.length - startHourIdx));
+    for (let offset = 0; offset < totalHours; offset++) {
+      const i = startHourIdx + offset;
+      const timeStr = hourly.time[i]; // e.g. "2026-12-02T11:00"
+      const datePart = timeStr.split('T')[0]; // "2026-12-02"
+      const timePart = timeStr.split('T')[1] || '00:00'; // "11:00"
       const [y, m, d] = datePart.split('-');
-      const formattedDate = `${d}/${m}/${y}`; // "20/11/2026"
+      const formattedDate = `${d}/${m}/${y}`; // "02/12/2026"
+
+      const dailyIdx = Array.isArray(daily.time) ? daily.time.indexOf(datePart) : -1;
+      const daySunrise =
+        dailyIdx >= 0 && daily.sunrise?.[dailyIdx]
+          ? daily.sunrise[dailyIdx].split('T')[1] || todaySunrise
+          : todaySunrise;
+      const daySunset =
+        dailyIdx >= 0 && daily.sunset?.[dailyIdx]
+          ? daily.sunset[dailyIdx].split('T')[1] || todaySunset
+          : todaySunset;
 
       const hIsDay = hourly.is_day?.[i] != null
         ? hourly.is_day[i] === 1
-        : (timePart >= todaySunrise && timePart < todaySunset);
+        : (timePart >= daySunrise && timePart < daySunset);
 
       const hWmo = WMO_CODE_MAP[hourly.weather_code?.[i]] || { text: 'Partly Cloudy', isRain: false, isStorm: false };
       let hCond = hWmo.text;
@@ -264,10 +404,10 @@ async function fetchWeatherForecastDirect(
       md += `**Humidity:** ${hHum}%\n`;
       md += `**Pressure:** ${hPress} hPa\n`;
       md += `**Cloud Cover:** ${hCloud}%\n`;
-      md += `**Sunrise:** ${todaySunrise}\n`;
-      md += `**Sunset:** ${todaySunset}\n`;
+      md += `**Sunrise:** ${daySunrise}\n`;
+      md += `**Sunset:** ${daySunset}\n`;
       md += `**Is Day:** ${hIsDay ? 1 : 0}\n`;
-      md += `**Daylight Duration:** ${todaySunrise} – ${todaySunset}\n\n`;
+      md += `**Daylight Duration:** ${daySunrise} – ${daySunset}\n\n`;
     }
   } else if (Array.isArray(daily.time)) {
     // 7 or 16 Days Daily Forecast
@@ -335,10 +475,15 @@ async function fetchWeatherForecastDirect(
 }
 
 export async function GET(req: NextRequest) {
+  let requestedLocation = '';
+  let requestedTool = 'hourly_24';
   try {
     const { searchParams } = new URL(req.url);
     const tool = searchParams.get('tool') || 'hourly_24';
-    const location = searchParams.get('location') || 'Tenkasi, Tamil Nadu';
+    const rawLocation = searchParams.get('location');
+    const location = rawLocation === null ? 'Tenkasi, Tamil Nadu' : rawLocation;
+    requestedLocation = location;
+    requestedTool = tool;
     const units = searchParams.get('units') || 'metric';
 
     const args: Record<string, any> = {
@@ -348,12 +493,18 @@ export async function GET(req: NextRequest) {
       days: Number(searchParams.get('days')) || (tool === 'hourly_24' ? 1 : 7),
     };
 
-    const cacheKey = `GET:${tool}:${location.toLowerCase().trim()}:${JSON.stringify(args)}`;
+    const todayBucket = new Date().toISOString().slice(0, 13);
+    const cacheKey = `GET:${todayBucket}:${tool}:${location.toLowerCase().trim()}:${JSON.stringify(args)}`;
     const cached = weatherMcpCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < MCP_CACHE_TTL_MS) {
       return NextResponse.json<WeatherMcpCallResponse>(
         { ...cached.data, durationMs: 1 },
-        { headers: { 'X-Cache': 'HIT' } }
+        {
+          headers: {
+            'X-Cache': 'HIT',
+            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          },
+        }
       );
     }
 
@@ -373,15 +524,30 @@ export async function GET(req: NextRequest) {
     weatherMcpCache.set(cacheKey, { data: payload, timestamp: Date.now() });
 
     return NextResponse.json<WeatherMcpCallResponse>(payload, {
-      headers: { 'X-Cache': 'MISS' },
+      headers: {
+        'X-Cache': 'MISS',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+      },
     });
   } catch (err: any) {
+    if (err instanceof LocationNotFoundError) {
+      return NextResponse.json<WeatherMcpCallResponse>(
+        {
+          success: false,
+          tool: requestedTool,
+          location: requestedLocation,
+          code: err.code,
+          error: err.message,
+        },
+        { status: 404 }
+      );
+    }
     console.error('[API GET /api/weather-mcp] error:', err);
     return NextResponse.json<WeatherMcpCallResponse>(
       {
         success: false,
-        tool: 'hourly_24',
-        location: '',
+        tool: requestedTool,
+        location: requestedLocation,
         error: err?.message || 'Failed to fetch weather forecast data.',
       },
       { status: 500 }
@@ -391,11 +557,16 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const authUser = await getServerAuthenticatedUser(req);
+  let requestedTool = 'unknown';
+  let requestedLocation = '';
 
   try {
     const body = await req.json().catch(() => ({}));
     const tool = String(body.tool || 'get_forecast');
-    const location = String(body.location || 'Chennai, Tamil Nadu');
+    const location =
+      body.location === undefined ? 'Chennai, Tamil Nadu' : String(body.location);
+    requestedTool = tool;
+    requestedLocation = location;
     const units = body.units || 'metric';
 
     // If session is strictly invalidated and this is an administrative tool, enforce 401
@@ -415,12 +586,18 @@ export async function POST(req: NextRequest) {
       ...(body.extraArgs || {}),
     };
 
-    const cacheKey = `${tool}:${location.toLowerCase().trim()}:${JSON.stringify(args)}`;
+    const todayBucket = new Date().toISOString().slice(0, 13);
+    const cacheKey = `POST:${todayBucket}:${tool}:${location.toLowerCase().trim()}:${JSON.stringify(args)}`;
     const cached = weatherMcpCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < MCP_CACHE_TTL_MS) {
       return NextResponse.json<WeatherMcpCallResponse>(
         { ...cached.data, durationMs: 1 },
-        { headers: { 'X-Cache': 'HIT' } }
+        {
+          headers: {
+            'X-Cache': 'HIT',
+            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          },
+        }
       );
     }
 
@@ -440,15 +617,30 @@ export async function POST(req: NextRequest) {
     weatherMcpCache.set(cacheKey, { data: payload, timestamp: Date.now() });
 
     return NextResponse.json<WeatherMcpCallResponse>(payload, {
-      headers: { 'X-Cache': 'MISS' },
+      headers: {
+        'X-Cache': 'MISS',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+      },
     });
   } catch (err: any) {
+    if (err instanceof LocationNotFoundError) {
+      return NextResponse.json<WeatherMcpCallResponse>(
+        {
+          success: false,
+          tool: requestedTool,
+          location: requestedLocation,
+          code: err.code,
+          error: err.message,
+        },
+        { status: 404 }
+      );
+    }
     console.error('[API /api/weather-mcp] error:', err);
     return NextResponse.json<WeatherMcpCallResponse>(
       {
         success: false,
-        tool: 'unknown',
-        location: '',
+        tool: requestedTool,
+        location: requestedLocation,
         error: err?.message || 'Failed to fetch weather forecast data.',
       },
       { status: 500 }

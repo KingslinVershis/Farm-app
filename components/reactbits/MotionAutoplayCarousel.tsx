@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, useScroll, useTransform, useMotionTemplate } from 'framer-motion';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import SpecularButton from './SpecularButton';
@@ -36,7 +36,6 @@ export default function MotionAutoplayCarousel({
   }, []);
 
   const { locale, messages } = useLanguage();
-  const isTamil = locale === 'ta';
   const car = messages.dashboard.carousel;
 
   const line1 = car.heroLine1;
@@ -182,7 +181,7 @@ export default function MotionAutoplayCarousel({
             key={`${heroMultiLineText}-${isMobile ? 'm' : 'd'}`}
             text={heroMultiLineText}
             fontWeight={600}
-            fontSize={isMobile ? (isTamil ? 17 : 20) : (isTamil ? 46 : 56)}
+            fontSize={isMobile ? (locale === 'ta' ? 17 : 20) : (locale === 'ta' ? 46 : 56)}
             lineHeight={isMobile ? 1.45 : 1.32}
             align={isMobile ? 'center' : 'right'}
             verticalAlign="bottom"
@@ -198,7 +197,7 @@ export default function MotionAutoplayCarousel({
             clickKick
             guides={false}
             fontFamily=""
-            letterSpacing={isTamil ? 0.01 : -0.04}
+            letterSpacing={locale === 'ta' ? 0.01 : -0.04}
             accentColor="#ffffff"
             reach={200}
             softness={0.85}

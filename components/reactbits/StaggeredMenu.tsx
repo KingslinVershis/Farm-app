@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { gsap } from 'gsap';
-import ScrambleText from './ScrambleText';
+import MotionRevealText from './MotionRevealText';
 import './StaggeredMenu.css';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -76,8 +76,6 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
   const plusVRef = useRef<HTMLSpanElement>(null);
   const iconRef = useRef<HTMLSpanElement>(null);
   const textInnerRef = useRef<HTMLSpanElement>(null);
-  const textWrapRef = useRef<HTMLSpanElement>(null);
-  const [textLines, setTextLines] = useState(['Menu', 'Close']);
 
   const openTlRef = useRef<gsap.core.Timeline | null>(null);
   const closeTweenRef = useRef<gsap.core.Tween | null>(null);
@@ -339,7 +337,6 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
     }
     if (last !== targetLabel) seq.push(targetLabel);
     seq.push(targetLabel);
-    setTextLines(seq);
 
     gsap.set(inner, { yPercent: 0 });
     const lineCount = seq.length;
@@ -350,23 +347,6 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
       ease: 'power4.out',
     });
   }, []);
-
-  const toggleMenu = useCallback(() => {
-    const target = !openRef.current;
-    openRef.current = target;
-    setOpen(target);
-    onOpenChange?.(target);
-    if (target) {
-      onMenuOpen?.();
-      playOpen();
-    } else {
-      onMenuClose?.();
-      playClose();
-    }
-    animateIcon(target);
-    animateColor(target);
-    animateText(target);
-  }, [playOpen, playClose, animateIcon, animateColor, animateText, onMenuOpen, onMenuClose, onOpenChange]);
 
   const closeMenu = useCallback(() => {
     if (openRef.current) {
@@ -407,7 +387,7 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
   useEffect(() => {
     if (!closeOnClickAway || !open) return;
 
-    let cleanup = () => {};
+    let cleanup = () => { };
     const timer = setTimeout(() => {
       const handleClickOutside = (event: MouseEvent) => {
         if (
@@ -464,20 +444,7 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
         aria-hidden={!open}
       >
         {/* Header placed directly inside the sidebar container */}
-        <div className="sm-sidebar-header flex items-center justify-between gap-3 pb-3 mb-3 border-b border-border-subtle/60 shrink-0">
-          <div className="sm-logo" aria-label="Logo">
-            <Link href="/" onClick={closeMenu} className="flex items-center">
-              <img
-                src={logoUrl || '/images/logo.png'}
-                alt="Logo"
-                className="sm-logo-img"
-                draggable={false}
-                width={130}
-                height={34}
-              />
-            </Link>
-          </div>
-
+        <div className="sm-sidebar-header flex items-center justify-end gap-3 pb-3 mb-3 border-b border-border-subtle/60 shrink-0">
           {showToggle && (
             <button
               ref={toggleBtnRef}
@@ -514,7 +481,7 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
                   return (
                     <li className="sm-panel-itemWrap" key={it.label + idx}>
                       <Link
-                        className={`sm-panel-item ${isActive ? 'active' : ''}`}
+                        className={`sm-panel-item group ${isActive ? 'active' : ''}`}
                         href={it.link}
                         aria-label={it.ariaLabel || it.label}
                         onClick={closeMenu}
@@ -523,12 +490,11 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
                           {Icon && (
                             <Icon
                               size={18}
-                              className={`shrink-0 transition-colors ${
-                                isActive ? 'text-emerald-500' : 'text-text-muted group-hover:text-emerald-500'
-                              }`}
+                              className={`shrink-0 transition-colors ${isActive ? 'text-emerald-500' : 'text-text-muted group-hover:text-emerald-500'
+                                }`}
                             />
                           )}
-                          <ScrambleText
+                          <MotionRevealText
                             text={it.label}
                             className={isActive ? 'font-bold text-emerald-600 dark:text-emerald-400' : ''}
                           />

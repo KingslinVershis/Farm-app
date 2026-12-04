@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { pool } from '@/lib/db';
+import { pool, ensureUserImageColumn } from '@/lib/db';
 import { createAuthToken, AUTH_COOKIE_NAME, LEGACY_AUTH_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from '@/lib/auth';
 import { getServerAuthenticatedUser } from '@/lib/serverAuth';
+import { USER_AVATAR_FOLDER, deleteImageFromCloudinary, extractCloudinaryPublicId } from '@/lib/cloudinary';
 
 /**
  * POST /api/user/profile or PATCH /api/user/profile
@@ -87,11 +88,20 @@ export async function POST(request: NextRequest) {
       values.push(cleanPhone);
     }
 
-    // 7. Avatar URL
-    if (body.avatar_url !== undefined) {
-      const avatarVal = body.avatar_url ? String(body.avatar_url).trim() : null;
-      updates.push(`avatar_url = $${idx++}`);
-      values.push(avatarVal);
+    // 7. User Image URL
+    let nextAvatarVal: string | null | undefined = undefined;
+    let previousAvatarUrl: string | null = null;
+    if (body.user_image !== undefined) {
+      await ensureUserImageColumn();
+      nextAvatarVal = body.user_image ? String(body.user_image).trim() : null;
+      const existingRes = await pool
+        .query('SELECT user_image FROM users_table WHERE id::text = $1 LIMIT 1', [userId])
+        .catch(() => null);
+      previousAvatarUrl = existingRes?.rows?.[0]?.user_image || null;
+      updates.push(`user_image = $${idx++}`);
+      values.push(nextAvatarVal);
+    } else {
+      await ensureUserImageColumn().catch(() => {});
     }
 
     if (values.length === 0) {
@@ -105,9 +115,9 @@ export async function POST(request: NextRequest) {
     const query = `
       UPDATE users_table
       SET ${updates.join(', ')}
-      WHERE id = $${idx}
+      WHERE id::text = $${idx}
       RETURNING id, username, email, role, isactive, theme, language, created_at, updated_at,
-                state, district, city, address, avatar_url,
+                state, district, city, address, user_image,
                 COALESCE(phone_nun, phone_number) as phone_nun,
                 COALESCE(phone_nun, phone_number) as phone_number
     `;
@@ -119,6 +129,14 @@ export async function POST(request: NextRequest) {
         { success: false, error: 'User not found' },
         { status: 404 }
       );
+    }
+
+    // Delete replaced or cleared old Cloudinary avatar after DB commit
+    if (nextAvatarVal !== undefined && previousAvatarUrl && previousAvatarUrl !== nextAvatarVal) {
+      const oldPublicId = extractCloudinaryPublicId(previousAvatarUrl);
+      if (oldPublicId && oldPublicId.startsWith(`${USER_AVATAR_FOLDER}/`)) {
+        await deleteImageFromCloudinary(oldPublicId).catch(() => {});
+      }
     }
 
     const updated = result.rows[0];
@@ -160,6 +178,7 @@ export async function POST(request: NextRequest) {
         district: updated.district || '',
         city: updated.city || '',
         address: updated.address || '',
+        user_image: updated.user_image || '',
         phone_nun: updated.phone_nun || '',
         phone_number: updated.phone_nun || '',
       },

@@ -36,8 +36,7 @@ export const Step1FarmerDetails: React.FC<Step1FarmerDetailsProps> = ({
   const { messages } = useLanguage();
   const t = messages.fertilizer;
 
-  // 1. Country & Base Geodata
-  const country = 'India';
+  // 1. Base Geodata
   const [selectedStateCode, setSelectedStateCode] = useState<string>('');
   const [selectedStateName, setSelectedStateName] = useState<string>(userDetails.state || '');
 

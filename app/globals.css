@@ -116,6 +116,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
+  touch-action: manipulation;
 }
 
 h1,
@@ -298,10 +299,6 @@ button {
 .animate-border-beam {
   animation: borderBeam 6s linear infinite;
 }
-
-/* ─────────────────────────────────────────────────────────────
-   Human-Crafted Glassmorphism & Depth System
-   ───────────────────────────────────────────────────────────── */
 
 /* ─────────────────────────────────────────────────────────────
    Human-Crafted Glassmorphism & Depth System
@@ -2255,4 +2252,18 @@ input[data-mobile-input="true"]::-webkit-outer-spin-button,
 input[data-mobile-input="true"]::-webkit-inner-spin-button {
   -webkit-appearance: none !important;
   margin: 0 !important;
+}
+
+/* Prevent iOS Safari / WebKit viewport auto-zoom when focusing inputs < 16px on mobile & touch devices */
+@media screen and (max-width: 767px), (hover: none) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='submit']):not([type='button']):not([type='reset']),
+  textarea,
+  select,
+  .ant-input,
+  .ant-input-affix-wrapper input.ant-input,
+  .ant-input-number-input,
+  .ant-select-selection-search-input,
+  .ant-picker-input > input {
+    font-size: 16px !important;
+  }
 }

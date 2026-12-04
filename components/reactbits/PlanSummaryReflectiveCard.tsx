@@ -1,6 +1,6 @@
 'use client';
 
-import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import './PlanSummaryReflectiveCard.css';
 
 export const CheckmarkBadgeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
@@ -71,7 +71,6 @@ const THEMES = {
 const VIEW_DISTANCE = 900;
 const OVERSCAN = 1.2;
 const INTRO_MS = 1400;
-const FADE_SECONDS = 0.35;
 
 const VERTEX = `#version 300 es
 in vec2 aPosition;

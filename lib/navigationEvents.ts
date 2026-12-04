@@ -10,18 +10,24 @@ export interface NavStartDetail {
 
 export function emitNavStart(detail?: NavStartDetail) {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(NAV_START_EVENT, { detail }));
+    queueMicrotask(() => {
+      window.dispatchEvent(new CustomEvent(NAV_START_EVENT, { detail }));
+    });
   }
 }
 
 export function emitNavProgress(progress: number) {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(NAV_PROGRESS_EVENT, { detail: { progress } }));
+    queueMicrotask(() => {
+      window.dispatchEvent(new CustomEvent(NAV_PROGRESS_EVENT, { detail: { progress } }));
+    });
   }
 }
 
 export function emitNavFinish() {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(NAV_FINISH_EVENT));
+    queueMicrotask(() => {
+      window.dispatchEvent(new CustomEvent(NAV_FINISH_EVENT));
+    });
   }
 }
